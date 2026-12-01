@@ -61,8 +61,23 @@ export function createCatalogStore({ filePath, now = () => new Date() }) {
 // Catálogos gravados antes das mudanças de dezembro/2026 ganham os itens novos do catálogo padrão
 // (aparelhos, frete, MSN Talk, ativação do Neo Phone) sem perder o que o administrador já editou.
 export function migrar(c) {
-  if ((Number(c.esquema) || 1) >= 2) return c;
+  const versao = Number(c.esquema) || 1;
+  if (versao >= 3) return c;
   const padrao = JSON.parse(readFileSync(DEFAULT_PATH, 'utf-8'));
+  const m = versao >= 2 ? { ...c } : migrarPara2(c, padrao);
+  // Esquema 3: aparelhos em comodato e venda. Completa os aparelhos existentes (sem sobrescrever o que o
+  // admin editou) e acrescenta os modelos que só existem para venda.
+  const existentes = new Map((m.aparelhos || []).map((a) => [a.id, a]));
+  m.aparelhos = (m.aparelhos || []).map((a) => {
+    const p = padrao.aparelhos.find((x) => x.id === a.id) || {};
+    return { comodato: p.comodato ?? true, bitrixProdutoIdComodato: p.bitrixProdutoIdComodato ?? null, precoVenda: p.precoVenda ?? null, bitrixProdutoIdVenda: p.bitrixProdutoIdVenda ?? null, ...a };
+  });
+  for (const p of padrao.aparelhos) if (!existentes.has(p.id)) m.aparelhos.push(p);
+  m.esquema = 3;
+  return m;
+}
+
+function migrarPara2(c, padrao) {
   const m = { ...c, esquema: 2 };
   // Ativação por unidade em todos os planos Neo Vox (antes o Ilimitado não cobrava).
   m.ativacao = { pre: 25, pos: 25, ...(c.ativacao || {}), ilimitado: 25 };

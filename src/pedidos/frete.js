@@ -46,10 +46,15 @@ export function createFrete(env = process.env, { fetchImpl = fetch } = {}) {
 }
 
 // Monta os itens da cotação a partir do pedido (aparelhos escolhidos) e do catálogo (peso/medidas).
+// Todos os aparelhos enviados ao cliente (locação, comodato e venda) entram na cotação.
 export function itensParaFrete(catalogo, pedido) {
-  const qtds = pedido.aparelhos?.itens || {};
-  return (catalogo.aparelhos || []).filter((a) => Number(qtds[a.id]) > 0).map((a) => ({
-    id: a.id, quantidade: Number(qtds[a.id]), peso: a.peso, altura: a.altura, largura: a.largura, comprimento: a.comprimento,
-    valorSeguro: Number(catalogo.frete?.valorSeguroPorAparelho) || 0,
+  const ap = pedido.aparelhos || {};
+  const total = {};
+  for (const grupo of [ap.locacao || ap.itens || {}, ap.comodato || {}, ap.venda || {}]) {
+    for (const [id, q] of Object.entries(grupo)) total[id] = (total[id] || 0) + (Number(q) || 0);
+  }
+  return (catalogo.aparelhos || []).filter((a) => total[a.id] > 0).map((a) => ({
+    id: a.id, quantidade: total[a.id], peso: a.peso, altura: a.altura, largura: a.largura, comprimento: a.comprimento,
+    valorSeguro: Number(a.precoVenda) || Number(catalogo.frete?.valorSeguroPorAparelho) || 0,
   }));
 }

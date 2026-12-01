@@ -146,7 +146,10 @@ export function createPedidosRouter({ catalogStore, pedidosStore, bitrixClient, 
   api.post('/frete', express.json({ limit: '50kb' }), async (req, res) => {
     if (!frete.enabled) return res.status(503).json({ erro: 'Cotação de frete não configurada: o frete será calculado pelo administrativo.' });
     const catalogo = catalogStore.get();
-    const itens = itensParaFrete(catalogo, { aparelhos: { itens: req.body?.aparelhos || {} } });
+    // Aceita { locacao, comodato, venda } ou, no formato antigo, só as quantidades da locação.
+    const ap = req.body?.aparelhos || {};
+    const porModalidade = ['locacao', 'comodato', 'venda', 'itens'].some((k) => k in ap);
+    const itens = itensParaFrete(catalogo, { aparelhos: porModalidade ? ap : { itens: ap } });
     try {
       const opcoes = await frete.cotar({ origemCep: catalogo.frete?.origemCep, destinoCep: req.body?.cep, itens });
       if (!opcoes.length) return res.status(422).json({ erro: 'Nenhuma transportadora atende esse CEP com esses aparelhos.' });

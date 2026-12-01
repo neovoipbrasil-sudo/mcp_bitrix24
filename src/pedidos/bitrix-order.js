@@ -238,14 +238,16 @@ function camposAparelhos(calculo) {
   const a = calculo.aparelhos;
   if (!a?.itens.length) return {};
   const f = {};
-  f[F.aparelhos.tipo] = `Locação ${a.fidelidade} meses`;
+  const nomes = { locacao: `Locação ${a.fidelidade} meses`, comodato: `Comodato ${a.fidelidade} meses`, venda: 'Venda' };
+  f[F.aparelhos.tipo] = [...new Set(a.itens.map((i) => nomes[i.modalidade || 'locacao']))].join(' + ');
   const frete = calculo.frete
     ? `\nFrete: ${calculo.frete.nome}${calculo.frete.valor != null ? ` – ${brl(calculo.frete.valor)}` : ''}${calculo.frete.prazo ? ` (${calculo.frete.prazo} dias úteis)` : ''}`
     : '';
-  f[F.aparelhos.descricao] = a.itens.map((i) => `${i.quantidade} × ${i.nome} – ${brl(i.precoUnit)}/mês`).join('\n') + frete;
+  const preco = (i) => (i.modalidade === 'venda' ? `${brl(i.precoUnit)} (venda)` : i.modalidade === 'comodato' ? 'comodato, sem mensalidade' : `${brl(i.precoUnit)}/mês`);
+  f[F.aparelhos.descricao] = a.itens.map((i) => `${i.quantidade} × ${i.nome} – ${preco(i)}`).join('\n') + frete;
   f[F.aparelhos.quantidade] = String(a.quantidade);
   if (a.itens.length === 1) f[F.aparelhos.valorUnit] = brl(a.itens[0].precoUnit);
-  f[F.aparelhos.total] = brl(a.mensal);
+  f[F.aparelhos.total] = a.venda ? `${brl(a.mensal)}/mês + ${brl(a.venda)} venda` : brl(a.mensal);
   return f;
 }
 
@@ -413,9 +415,15 @@ export function linhasProdutos(tipo, { catalogo, calculo, blocos = [], principal
   if (qtdPort) rows.push(linha({ produtoId: pb.portabilidade, nome: 'Portabilidade de Números', quantidade: qtdPort, precoFinal: calculo.portabilidade.precoUnit }));
   // Aparelhos de locação e frete: só no card principal do pedido (Neo Vox, senão Neo Phone).
   if (principal && calculo.aparelhos) {
+    const fid = calculo.aparelhos.fidelidade;
     for (const i of calculo.aparelhos.itens) {
       const ap = (catalogo.aparelhos || []).find((a) => a.id === i.id);
-      rows.push(linha({ produtoId: ap?.bitrixProdutoIds?.[String(calculo.aparelhos.fidelidade)], nome: `${i.nome} — Locação ${calculo.aparelhos.fidelidade} meses`, quantidade: i.quantidade, precoFinal: i.precoUnit }));
+      const dados = {
+        locacao: [ap?.bitrixProdutoIds?.[String(fid)], `${i.nome} — Locação ${fid} meses`],
+        comodato: [ap?.bitrixProdutoIdComodato, `${i.nome} — Comodato ${fid} meses`],
+        venda: [ap?.bitrixProdutoIdVenda, `${i.nome} — Venda`],
+      }[i.modalidade || 'locacao'];
+      rows.push(linha({ produtoId: dados[0], nome: dados[1], quantidade: i.quantidade, precoFinal: i.precoUnit }));
     }
     if (calculo.frete?.valor) rows.push(linha({ produtoId: pb.frete, nome: `Frete — ${calculo.frete.nome}`, quantidade: 1, precoFinal: calculo.frete.valor }));
   }
