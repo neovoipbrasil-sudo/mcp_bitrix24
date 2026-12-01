@@ -27,7 +27,7 @@ export function createCatalogStore({ filePath, now = () => new Date() }) {
       persist(seeded);
       return seeded;
     }
-    return JSON.parse(readFileSync(filePath, 'utf-8'));
+    return migrar(JSON.parse(readFileSync(filePath, 'utf-8')));
   }
 
   return {
@@ -56,6 +56,24 @@ export function createCatalogStore({ filePath, now = () => new Date() }) {
         .map(({ quando, usuario, anterior }) => ({ quando, usuario, versao: anterior?.versao }));
     },
   };
+}
+
+// Catálogos gravados antes das mudanças de dezembro/2026 ganham os itens novos do catálogo padrão
+// (aparelhos, frete, MSN Talk, ativação do Neo Phone) sem perder o que o administrador já editou.
+export function migrar(c) {
+  if ((Number(c.esquema) || 1) >= 2) return c;
+  const padrao = JSON.parse(readFileSync(DEFAULT_PATH, 'utf-8'));
+  const m = { ...c, esquema: 2 };
+  // Ativação por unidade em todos os planos Neo Vox (antes o Ilimitado não cobrava).
+  m.ativacao = { pre: 25, pos: 25, ...(c.ativacao || {}), ilimitado: 25 };
+  if (c.ativacaoPre != null && !c.ativacao) { m.ativacao.pre = Number(c.ativacaoPre); m.ativacao.pos = Number(c.ativacaoPre); }
+  delete m.ativacaoPre;
+  if (m.ativacaoPhone == null) m.ativacaoPhone = padrao.ativacaoPhone;
+  // A instalação deixou de ser cobrada.
+  m.regras = { ...c.regras, instalacao: { remota: 0, presencial: 0 } };
+  for (const k of ['aparelhos', 'frete', 'msnTalk']) if (!m[k]) m[k] = padrao[k];
+  m.produtosBitrix = { ...padrao.produtosBitrix, ...(c.produtosBitrix || {}) };
+  return m;
 }
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;

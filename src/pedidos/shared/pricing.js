@@ -45,12 +45,11 @@ export function contarNumerosPortabilidade(bloco) {
   return (bloco.numeros || []).filter((x) => onlyDigits(x)).length;
 }
 
-// Taxa de ativação por linha, por categoria de plano (Pré e Pós cobram; Ilimitado não).
-// Catálogos antigos só tinham "ativacaoPre": vale para Pré e Pós.
+// Taxa de ativação por linha Neo Vox, por categoria de plano (catálogos antigos só tinham "ativacaoPre").
 export function valorAtivacao(catalogo, categoria) {
   const v = catalogo.ativacao?.[categoria];
   if (v != null) return Number(v) || 0;
-  return categoria === 'pre' || categoria === 'pos' ? Number(catalogo.ativacaoPre) || 0 : 0;
+  return Number(catalogo.ativacaoPre ?? 25) || 0;
 }
 
 export function precoEspecial(catalogo, { origem, planoId }) {
@@ -60,14 +59,28 @@ export function precoEspecial(catalogo, { origem, planoId }) {
   return esp ? Number(esp.preco) : null;
 }
 
+// Quais produtos o pedido tem. "produtos" = linhas/ramais ('ambos' | 'vox' | 'phone' | ''); MSN Talk à parte.
+export function produtosDe(pedido) {
+  return {
+    vox: pedido.produtos === 'vox' || pedido.produtos === 'ambos',
+    phone: pedido.produtos === 'phone' || pedido.produtos === 'ambos',
+    msn: !!pedido.temMsn,
+  };
+}
+
+// Aparelhos disponíveis para locação na fidelidade escolhida (precisa ter preço naquele prazo).
+export function aparelhosDisponiveis(catalogo, fidelidade) {
+  return (catalogo.aparelhos || []).filter((a) => a.ativo && a.precos?.[String(fidelidade)] != null);
+}
+
 export function calcularPedido(catalogo, pedido) {
   const regras = catalogo.regras;
   const pct = Number(regras.descontoPercent) || 0;
   const fidelidade = Number(pedido.fidelidade) || null;
-  const temVox = pedido.produtos === 'vox' || pedido.produtos === 'ambos';
-  const temPhone = pedido.produtos === 'phone' || pedido.produtos === 'ambos';
+  const { vox: temVox, phone: temPhone, msn: temMsn } = produtosDe(pedido);
   const erros = [];
-  const out = { vox: null, phone: null, portabilidade: null, instalacao: null, erros };
+  // A instalação não é mais cobrada (só a ativação por unidade); o tipo de instalação segue como informação.
+  const out = { vox: null, phone: null, portabilidade: null, aparelhos: null, frete: null, msn: null, instalacao: null, erros };
 
   if (temVox) {
     const v = pedido.vox || {};
@@ -153,24 +166,62 @@ export function calcularPedido(catalogo, pedido) {
       grupoCallCenter: gc ? Number(catalogo.grupoCallCenter.preco) : 0,
       grupoCallCenterObrigatorio: gcObrigatorio,
       fidelidade,
+      ativacaoUnit: Number(catalogo.ativacaoPhone ?? 0),
+      ativacao: round2(Number(catalogo.ativacaoPhone ?? 0) * totalRamais),
     };
     out.phone.totalLicencas = round2(itens.reduce((a, i) => a + i.total, 0));
     out.phone.totalLicencasCheio = round2(itens.reduce((a, i) => a + i.totalCheio, 0));
     out.phone.mensal = round2(out.phone.totalLicencas + (out.phone.gravacao?.total || 0) + out.phone.discador + out.phone.grupoCallCenter);
   }
 
-  const inst = pedido.conclusao?.instalacao;
-  if (inst === 'remota' || inst === 'presencial') out.instalacao = Number(regras.instalacao[inst]);
+  // Locação de aparelhos: mensalidade pelo prazo da fidelidade do contrato; frete cobrado uma vez.
+  const ap = pedido.aparelhos || {};
+  if ((temVox || temPhone) && ap.quer) {
+    if (!fidelidade) erros.push({ campo: 'aparelhos', mensagem: 'A locação de aparelhos precisa de fidelidade (12, 24 ou 36 meses).' });
+    const disponiveis = aparelhosDisponiveis(catalogo, fidelidade);
+    const itens = disponiveis.map((a) => {
+      const qtd = Number(ap.itens?.[a.id]) || 0;
+      const unit = Number(a.precos[String(fidelidade)]);
+      return { id: a.id, nome: a.nome, categoria: a.categoria, quantidade: qtd, precoUnit: unit, total: round2(unit * qtd) };
+    }).filter((i) => i.quantidade > 0);
+    if (fidelidade && !itens.length) erros.push({ campo: 'aparelhos', mensagem: 'Informe a quantidade de ao menos um aparelho.' });
+    out.aparelhos = { itens, quantidade: itens.reduce((a, i) => a + i.quantidade, 0), mensal: round2(itens.reduce((a, i) => a + i.total, 0)), fidelidade };
+    const f = pedido.frete;
+    if (f && Number.isFinite(Number(f.valor))) out.frete = { servicoId: f.servicoId, nome: f.nome, prazo: f.prazo, valor: round2(Number(f.valor)) };
+  }
+
+  // MSN Talk: plano mensal + adicionais (sem desconto); implantação cobrada uma vez.
+  if (temMsn) {
+    const m = pedido.msn || {};
+    const cat = catalogo.msnTalk || { planos: [], adicionais: [] };
+    const plano = cat.planos.find((p) => p.id === m.planoId && p.ativo);
+    if (!plano) erros.push({ campo: 'msn', mensagem: 'Escolha o plano MSN Talk.' });
+    const adicionais = cat.adicionais.filter((a) => a.ativo).map((a) => {
+      const qtd = Number(m.adicionais?.[a.id]) || 0;
+      return { id: a.id, nome: a.nome, quantidade: qtd, precoUnit: Number(a.preco), total: round2(Number(a.preco) * qtd) };
+    }).filter((a) => a.quantidade > 0);
+    out.msn = plano ? {
+      planoId: plano.id, plano: plano.nome, precoPlano: Number(plano.preco), adicionais,
+      implantacao: Number(cat.implantacao?.preco ?? 0),
+      mensal: round2(Number(plano.preco) + adicionais.reduce((a, x) => a + x.total, 0)),
+      fidelidade,
+    } : null;
+  }
 
   const mensalVox = out.vox?.mensal || 0;
   const mensalPhone = out.phone?.mensal || 0;
+  const mensalAparelhos = out.aparelhos?.mensal || 0;
+  const mensalMsn = out.msn?.mensal || 0;
   const portUnica = out.portabilidade?.cobranca === 'unica' ? out.portabilidade.total : 0;
   const portMensal = out.portabilidade && out.portabilidade.cobranca !== 'unica' ? out.portabilidade.total : 0;
-  out.mensal = round2(mensalVox + mensalPhone + portMensal);
-  out.adesao = round2((out.vox?.ativacao || 0) + (out.instalacao || 0) + portUnica);
+  out.mensal = round2(mensalVox + mensalPhone + mensalAparelhos + mensalMsn + portMensal);
+  // Adesão: ativação por unidade (linhas e ramais) + portabilidade + frete + implantação do MSN Talk.
+  out.adesao = round2((out.vox?.ativacao || 0) + (out.phone?.ativacao || 0) + portUnica + (out.frete?.valor || 0) + (out.msn?.implantacao || 0));
   const mesesVox = out.vox ? out.vox.fidelidade || 1 : 0;
   const mesesPhone = out.phone ? fidelidade || 0 : 0;
-  out.totalContrato = round2((mensalVox + portMensal) * mesesVox + mensalPhone * mesesPhone + out.adesao);
-  out.meses = Math.max(mesesVox, mesesPhone) || null;
+  const mesesAparelhos = out.aparelhos ? fidelidade || 0 : 0;
+  const mesesMsn = out.msn ? fidelidade || 1 : 0;
+  out.totalContrato = round2((mensalVox + portMensal) * mesesVox + mensalPhone * mesesPhone + mensalAparelhos * mesesAparelhos + mensalMsn * mesesMsn + out.adesao);
+  out.meses = Math.max(mesesVox, mesesPhone, mesesAparelhos, mesesMsn) || null;
   return out;
 }

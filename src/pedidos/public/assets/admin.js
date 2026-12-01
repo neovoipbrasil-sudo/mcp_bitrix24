@@ -41,11 +41,23 @@ const TABELAS = {
       produtoCol('bitrixProdutoIds.12', 'Produto Bitrix 12m'), produtoCol('bitrixProdutoIds.24', 'Produto Bitrix 24m'), produtoCol('bitrixProdutoIds.36', 'Produto Bitrix 36m'), { k: 'ativo', t: 'Ativo', tipo: 'bool' }] },
   gravacao: { titulo: 'Pacotes de gravação de chamadas', lista: 'gravacao', novo: () => ({ id: '', nome: '', preco: 0, ativo: true }),
     colunas: [{ k: 'id', t: 'Código', tipo: 'text' }, { k: 'nome', t: 'Nome', tipo: 'text' }, { k: 'preco', t: 'Preço por pacote (R$)', tipo: 'number' }, produtoCol('bitrixProdutoId'), { k: 'ativo', t: 'Ativo', tipo: 'bool' }] },
+  aparelhos: { titulo: 'Locação de aparelhos', lista: 'aparelhos', novo: () => ({ id: `ap${Date.now()}`, nome: '', categoria: 'Telefone IP', precos: { 12: null, 24: null, 36: null }, bitrixProdutoIds: { 12: null, 24: null, 36: null }, peso: 1, altura: 10, largura: 20, comprimento: 25, ativo: true }),
+    ajuda: 'Preço mensal da locação em cada prazo (vazio = não oferecido nesse prazo). Peso (kg) e medidas da caixa (cm) são usados na cotação do frete.',
+    colunas: [{ k: 'nome', t: 'Aparelho', tipo: 'text' }, { k: 'categoria', t: 'Categoria', tipo: 'text' },
+      { k: 'precos.12', t: '12 meses (R$)', tipo: 'number', vazioNull: true }, { k: 'precos.24', t: '24 meses (R$)', tipo: 'number', vazioNull: true }, { k: 'precos.36', t: '36 meses (R$)', tipo: 'number', vazioNull: true },
+      produtoCol('bitrixProdutoIds.12', 'Produto Bitrix 12m'), produtoCol('bitrixProdutoIds.24', 'Produto Bitrix 24m'), produtoCol('bitrixProdutoIds.36', 'Produto Bitrix 36m'),
+      { k: 'peso', t: 'Peso (kg)', tipo: 'number' }, { k: 'altura', t: 'Altura (cm)', tipo: 'number' }, { k: 'largura', t: 'Largura (cm)', tipo: 'number' }, { k: 'comprimento', t: 'Comprimento (cm)', tipo: 'number' },
+      { k: 'ativo', t: 'Ativo', tipo: 'bool' }] },
+  msnPlanos: { titulo: 'MSN Talk — planos', lista: 'msnTalk.planos', novo: () => ({ id: `msn${Date.now()}`, nome: '', preco: 0, bitrixProdutoId: null, ativo: false }),
+    ajuda: 'Preço mensal de cada plano. Planos com preço zerado vêm desativados: preencha o preço e marque "Ativo" para aparecer no formulário.',
+    colunas: [{ k: 'nome', t: 'Plano', tipo: 'text' }, { k: 'preco', t: 'Preço mensal (R$)', tipo: 'number' }, produtoCol('bitrixProdutoId'), { k: 'ativo', t: 'Ativo', tipo: 'bool' }] },
+  msnAdicionais: { titulo: 'MSN Talk — adicionais', lista: 'msnTalk.adicionais', novo: () => ({ id: `msnad${Date.now()}`, nome: '', preco: 0, bitrixProdutoId: null, ativo: false }),
+    colunas: [{ k: 'nome', t: 'Adicional', tipo: 'text' }, { k: 'preco', t: 'Preço mensal (R$)', tipo: 'number' }, produtoCol('bitrixProdutoId'), { k: 'ativo', t: 'Ativo', tipo: 'bool' }] },
   especiais: { titulo: 'Preços especiais por revenda', lista: 'precosEspeciais', novo: () => ({ revendaCnpj: '', planoId: '', preco: 0, observacao: '' }),
     ajuda: 'Substitui o preço cheio do plano quando o pedido vem desta revenda.',
     colunas: [{ k: 'revendaCnpj', t: 'Revenda', tipo: 'select', opcoes: () => cat.revendas.map((r) => ({ valor: r.cnpj, texto: r.nome })) },
       { k: 'planoId', t: 'Plano', tipo: 'select', opcoes: () => cat.planosVox.map((p) => ({ valor: p.id, texto: p.nome })) }, { k: 'preco', t: 'Preço (R$)', tipo: 'number' }, { k: 'observacao', t: 'Observação', tipo: 'text' }], removivel: true },
-  vendedores: { titulo: 'Vendedores (Connect)', lista: 'vendedores', novo: () => ({ id: `v${Date.now()}`, nome: '', email: '', celular: '', bitrixUserId: '', ativo: true }),
+  vendedores: { titulo: 'Vendedores (Neo VoIP)', lista: 'vendedores', novo: () => ({ id: `v${Date.now()}`, nome: '', email: '', celular: '', bitrixUserId: '', ativo: true }),
     ajuda: 'O ID do Bitrix é o usuário que fica como responsável do card (pipeline Vendas Diretas).',
     colunas: [{ k: 'nome', t: 'Nome', tipo: 'text' }, { k: 'email', t: 'E-mail', tipo: 'text' }, { k: 'celular', t: 'Celular (55DDD9XXXXXXXX)', tipo: 'text' }, { k: 'bitrixUserId', t: 'ID no Bitrix', tipo: 'number' }, { k: 'ativo', t: 'Ativo', tipo: 'bool' }] },
   revendas: { titulo: 'Revendas', lista: 'revendas', novo: () => ({ id: `r${Date.now()}`, nome: '', cnpj: '', email: '', celular: '', responsavelNome: '', bitrixUserId: '', ativo: true }),
@@ -54,7 +66,7 @@ const TABELAS = {
       { k: 'responsavelNome', t: 'Responsável no Bitrix', tipo: 'text' }, { k: 'bitrixUserId', t: 'ID no Bitrix', tipo: 'number' }, { k: 'ativo', t: 'Ativo', tipo: 'bool' }] },
 };
 
-const ABAS_CATALOGO = [['vox', 'Planos Neo Vox'], ['tipos', 'Tipos de plano'], ['phone', 'Neo Phone'], ['gravacao', 'Gravação'], ['adicionais', 'Adicionais e regras'], ['especiais', 'Preços especiais'], ['vendedores', 'Vendedores'], ['revendas', 'Revendas'], ['historico', 'Histórico do catálogo']];
+const ABAS_CATALOGO = [['vox', 'Planos Neo Vox'], ['tipos', 'Tipos de plano'], ['phone', 'Neo Phone'], ['gravacao', 'Gravação'], ['aparelhos', 'Aparelhos'], ['msnPlanos', 'MSN Talk – planos'], ['msnAdicionais', 'MSN Talk – adicionais'], ['adicionais', 'Adicionais e regras'], ['especiais', 'Preços especiais'], ['vendedores', 'Vendedores'], ['revendas', 'Revendas'], ['historico', 'Histórico do catálogo']];
 const MODULOS = ['pedidos', 'usuarios', 'senha'];
 const abas = () => [['pedidos', 'Pedidos'], ...(perfil === 'admin' ? [...ABAS_CATALOGO, ['usuarios', 'Usuários']] : []), ['senha', 'Minha senha']];
 
@@ -126,8 +138,6 @@ function regras() {
     ${n('regras.descontoPercent', 'Desconto fixo (%)', 'Aplicado nas mensalidades de Neo Vox (Ilimitado e Pós) e Neo Phone.')}
     ${n('regras.minRamais', 'Mínimo de ramais (Neo Phone)')}
     ${n('regras.limiteStandardSemGrupoCallCenter', 'Grupo Call Center obrigatório acima de (licenças Standard)')}
-    ${n('regras.instalacao.remota', 'Instalação remota (R$)')}
-    ${n('regras.instalacao.presencial', 'Instalação presencial (R$)')}
     ${n('regras.cfop.ddd', 'DDD da sede (CFOP interno)')}
     ${t('regras.cfop.noDdd', 'CFOP no mesmo DDD')}
     ${t('regras.cfop.outros', 'CFOP outros DDDs')}
@@ -135,6 +145,7 @@ function regras() {
     ${lista('regras.operadoras', 'Operadoras (portabilidade)', 'Separadas por vírgula. "Outra" é sempre incluída.')}
   </div>
   <h3>Serviços adicionais</h3><div class="regras">
+    ${n('ativacaoPhone', 'Ativação por ramal/licença – Neo Phone (R$)')}
     ${n('ativacao.pre', 'Ativação por linha – planos Pré (R$)')}
     ${n('ativacao.pos', 'Ativação por linha – planos Pós/tarifados (R$)')}
     ${n('ativacao.ilimitado', 'Ativação por linha – planos Ilimitados (R$)')}
@@ -145,13 +156,19 @@ function regras() {
     ${n('portabilidade.precoPorNumero', 'Portabilidade por número (R$)')}
     ${n('discador.preco', 'Discador automático mensal (R$)')}
     ${n('grupoCallCenter.preco', 'Grupo Call Center mensal (R$)')}
+    ${n('msnTalk.implantacao.preco', 'Implantação MSN Talk (R$, única)')}
   </div>
+  <h3>Frete dos aparelhos</h3><div class="regras">
+    ${t('frete.origemCep', 'CEP de origem (de onde os aparelhos saem)')}
+    ${n('frete.valorSeguroPorAparelho', 'Valor declarado por aparelho (R$, seguro)')}
+  </div>
+  <p class="ajuda">A cotação usa o Melhor Envio: configure MELHOR_ENVIO_TOKEN no Easypanel. Sem isso, o frete fica "a calcular pelo administrativo".</p>
   <div class="campo"><label>Portabilidade é cobrada</label><select data-cfg="portabilidade.cobranca" data-cfg-tipo="text">
     <option value="unica" ${cat.portabilidade.cobranca === 'unica' ? 'selected' : ''}>Uma vez (na adesão)</option>
     <option value="mensal" ${cat.portabilidade.cobranca === 'mensal' ? 'selected' : ''}>Todo mês</option></select></div>
   <h3>Produtos do Bitrix para os serviços</h3>
   <p class="ajuda">Cada card recebe linhas na aba "Produtos" ligadas a estes itens do catálogo do Bitrix. O preço usado é sempre o do formulário.</p>
-  <div class="regras">${[['numeroAdicional', 'Número adicional (DID/DDR)'], ['ativacao', 'Ativação de linhas'], ['portabilidade', 'Portabilidade'], ['discador', 'Discador automático'], ['grupoCallCenter', 'Grupo Call Center'], ['instalacaoRemota', 'Instalação remota'], ['instalacaoPresencial', 'Instalação presencial']]
+  <div class="regras">${[['numeroAdicional', 'Número adicional (DID/DDR)'], ['ativacao', 'Ativação de linhas'], ['ativacaoPhone', 'Ativação de ramais Neo Phone'], ['frete', 'Frete'], ['portabilidade', 'Portabilidade'], ['discador', 'Discador automático'], ['grupoCallCenter', 'Grupo Call Center']]
     .map(([k, t]) => `<div class="campo"><label>${esc(t)}</label>${seletorProduto(`data-cfg="produtosBitrix.${k}" data-cfg-tipo="produto"`, get(cat, `produtosBitrix.${k}`))}</div>`).join('')}</div>
   <p><button class="mini" id="atualizar-produtos">Recarregar produtos do Bitrix</button> <span class="ajuda">${produtosBitrix ? `${produtosBitrix.length} produtos ativos carregados.` : 'Carregando produtos…'}</span></p>
   <h3>Testar o envio de e-mail</h3>

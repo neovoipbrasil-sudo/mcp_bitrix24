@@ -17,8 +17,8 @@
       28
     ],
     "instalacao": {
-      "remota": 50,
-      "presencial": 180
+      "remota": 0,
+      "presencial": 0
     },
     "cfop": {
       "ddd": 61,
@@ -448,7 +448,7 @@
   "ativacao": {
     "pre": 25,
     "pos": 25,
-    "ilimitado": 0
+    "ilimitado": 25
   },
   "numeroAdicional": {
     "12": 6.5,
@@ -617,6 +617,306 @@
     "discador": 178,
     "grupoCallCenter": 174,
     "instalacaoRemota": 420,
-    "instalacaoPresencial": 424
+    "instalacaoPresencial": 424,
+    "ativacaoPhone": null,
+    "frete": 620,
+    "msnImplantacao": 866
+  },
+  "esquema": 2,
+  "ativacaoPhone": 50,
+  "aparelhos": [
+    {
+      "id": "fanvil-x1s",
+      "nome": "Fanvil X1S (Fast, com fonte)",
+      "categoria": "Telefone IP",
+      "precos": {
+        "12": 26.97,
+        "24": 15.97,
+        "36": 11.97
+      },
+      "bitrixProdutoIds": {
+        "12": 500,
+        "24": 506,
+        "36": 512
+      },
+      "peso": 1,
+      "altura": 10,
+      "largura": 20,
+      "comprimento": 25,
+      "ativo": true
+    },
+    {
+      "id": "fanvil-x1sp",
+      "nome": "Fanvil X1SP (Fast, PoE, com fonte)",
+      "categoria": "Telefone IP",
+      "precos": {
+        "12": 28.97,
+        "24": 16.97,
+        "36": 12.97
+      },
+      "bitrixProdutoIds": {
+        "12": 502,
+        "24": 508,
+        "36": 514
+      },
+      "peso": 1,
+      "altura": 10,
+      "largura": 20,
+      "comprimento": 25,
+      "ativo": true
+    },
+    {
+      "id": "fanvil-x1sg",
+      "nome": "Fanvil X1SG (Giga, PoE, com fonte)",
+      "categoria": "Telefone IP",
+      "precos": {
+        "12": 28.97,
+        "24": 18.97,
+        "36": 16.97
+      },
+      "bitrixProdutoIds": {
+        "12": 504,
+        "24": 510,
+        "36": 516
+      },
+      "peso": 1,
+      "altura": 10,
+      "largura": 20,
+      "comprimento": 25,
+      "ativo": true
+    },
+    {
+      "id": "fanvil-x301",
+      "nome": "Fanvil X301 (Fast, com fonte)",
+      "categoria": "Telefone IP",
+      "precos": {
+        "12": 26.97,
+        "24": 15.97,
+        "36": 11.97
+      },
+      "bitrixProdutoIds": {
+        "12": 604,
+        "24": 608,
+        "36": 612
+      },
+      "peso": 1,
+      "altura": 10,
+      "largura": 20,
+      "comprimento": 25,
+      "ativo": true
+    },
+    {
+      "id": "fanvil-x303p",
+      "nome": "Fanvil X303P (Fast, PoE, com fonte)",
+      "categoria": "Telefone IP",
+      "precos": {
+        "12": 28.97,
+        "24": 16.97,
+        "36": 12.97
+      },
+      "bitrixProdutoIds": {
+        "12": 606,
+        "24": 610,
+        "36": 614
+      },
+      "peso": 1,
+      "altura": 10,
+      "largura": 20,
+      "comprimento": 25,
+      "ativo": true
+    },
+    {
+      "id": "grandstream-gxp1610",
+      "nome": "Grandstream GXP1610",
+      "categoria": "Telefone IP",
+      "precos": {
+        "12": null,
+        "24": 39.97,
+        "36": null
+      },
+      "bitrixProdutoIds": {
+        "12": null,
+        "24": 566,
+        "36": null
+      },
+      "peso": 1,
+      "altura": 10,
+      "largura": 20,
+      "comprimento": 25,
+      "ativo": true
+    },
+    {
+      "id": "grandstream-grp2602g",
+      "nome": "Grandstream GRP2602G",
+      "categoria": "Telefone IP",
+      "precos": {
+        "12": null,
+        "24": 19.97,
+        "36": null
+      },
+      "bitrixProdutoIds": {
+        "12": null,
+        "24": 624,
+        "36": null
+      },
+      "peso": 1,
+      "altura": 10,
+      "largura": 20,
+      "comprimento": 25,
+      "ativo": true
+    },
+    {
+      "id": "grandstream-ht812br",
+      "nome": "Grandstream HT812BR (ATA)",
+      "categoria": "Conversor / ATA",
+      "precos": {
+        "12": 69.97,
+        "24": 52.97,
+        "36": null
+      },
+      "bitrixProdutoIds": {
+        "12": 526,
+        "24": 528,
+        "36": null
+      },
+      "peso": 0.5,
+      "altura": 8,
+      "largura": 15,
+      "comprimento": 20,
+      "ativo": true
+    },
+    {
+      "id": "khomp-kap204",
+      "nome": "Khomp KAP 204 FXS (ATA 4 portas)",
+      "categoria": "Conversor / ATA",
+      "precos": {
+        "12": 99.97,
+        "24": 55.97,
+        "36": 41.97
+      },
+      "bitrixProdutoIds": {
+        "12": 656,
+        "24": 652,
+        "36": 648
+      },
+      "peso": 0.5,
+      "altura": 8,
+      "largura": 15,
+      "comprimento": 20,
+      "ativo": true
+    },
+    {
+      "id": "headset-ht301",
+      "nome": "Headset Fanvil HT301",
+      "categoria": "Headset",
+      "precos": {
+        "12": 19.97,
+        "24": null,
+        "36": null
+      },
+      "bitrixProdutoIds": {
+        "12": 910,
+        "24": null,
+        "36": null
+      },
+      "peso": 0.4,
+      "altura": 8,
+      "largura": 18,
+      "comprimento": 20,
+      "ativo": true
+    }
+  ],
+  "frete": {
+    "origemCep": "70714-020",
+    "valorSeguroPorAparelho": 150,
+    "observacao": "Cotação pelo CEP de instalação (Melhor Envio). Peso e medidas de cada aparelho ficam na aba Aparelhos."
+  },
+  "msnTalk": {
+    "planos": [
+      {
+        "id": "msn-1canal-3u-1gb",
+        "nome": "MSN Talk — 1 canal WhatsApp, 3 usuários, 1 GB",
+        "preco": 0,
+        "bitrixProdutoId": 996,
+        "ativo": false
+      },
+      {
+        "id": "msn-1canal-5u-4gb",
+        "nome": "MSN Talk — 1 canal WhatsApp, 5 usuários, 4 GB",
+        "preco": 0,
+        "bitrixProdutoId": 980,
+        "ativo": false
+      },
+      {
+        "id": "msn-5mil-1gb",
+        "nome": "MSN Talk — 5 mil mensagens, 1 GB",
+        "preco": 0,
+        "bitrixProdutoId": 874,
+        "ativo": false
+      },
+      {
+        "id": "msn-5u",
+        "nome": "MSN Talk — 5 usuários",
+        "preco": 0,
+        "bitrixProdutoId": 964,
+        "ativo": false
+      },
+      {
+        "id": "msn-25u",
+        "nome": "MSN Talk — 25 usuários",
+        "preco": 0,
+        "bitrixProdutoId": 1048,
+        "ativo": false
+      }
+    ],
+    "adicionais": [
+      {
+        "id": "usuario-adicional",
+        "nome": "Usuário adicional",
+        "preco": 0,
+        "bitrixProdutoId": 968,
+        "ativo": false
+      },
+      {
+        "id": "usuario-simultaneo",
+        "nome": "Usuário simultâneo",
+        "preco": 69.97,
+        "bitrixProdutoId": 894,
+        "ativo": true
+      },
+      {
+        "id": "canal-adicional",
+        "nome": "Canal adicional",
+        "preco": 0,
+        "bitrixProdutoId": 1020,
+        "ativo": false
+      },
+      {
+        "id": "api",
+        "nome": "API MSN Talk",
+        "preco": 0,
+        "bitrixProdutoId": 878,
+        "ativo": false
+      },
+      {
+        "id": "servidor",
+        "nome": "Servidor MSN Talk (2 núcleos, 4 GB RAM)",
+        "preco": 0,
+        "bitrixProdutoId": 972,
+        "ativo": false
+      },
+      {
+        "id": "suporte-1h",
+        "nome": "Suporte – 1 hora/mês (não acumulativo)",
+        "preco": 1104,
+        "bitrixProdutoId": 870,
+        "ativo": true
+      }
+    ],
+    "implantacao": {
+      "nome": "MSN Talk — Implantação (pagamento único)",
+      "preco": 699,
+      "bitrixProdutoId": 866
+    }
   }
 }

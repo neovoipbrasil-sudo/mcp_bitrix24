@@ -146,7 +146,7 @@ function camposComuns({ pedido, calculo, origemInfo }) {
   const f = {};
   const c = pedido.cliente;
   f[F.tipoCliente] = c.tipo === 'PF' ? 'Pessoa Física (CPF)' : 'Pessoa Jurídica (CNPJ)';
-  f[F.produtos] = PRODUTOS_LABEL[pedido.produtos];
+  f[F.produtos] = [PRODUTOS_LABEL[pedido.produtos], pedido.temMsn ? 'MSN Talk' : null].filter(Boolean).join(' + ');
 
   const o = pedido.origem;
   if (o.tipo === 'revenda') {
@@ -188,7 +188,7 @@ function camposComuns({ pedido, calculo, origemInfo }) {
   const z = pedido.conclusao;
   if (z.vencimento) f[F.vencimento] = String(z.vencimento);
   f[F.instalacao] = z.instalacao === 'remota' ? 'Remoto (Todo o Brasil)' : 'Presencial (Consultar Disponibilidade)';
-  f[F.valorInstalacao] = brl(calculo.instalacao);
+  f[F.valorInstalacao] = 'Sem custo';
   f[F.observacoes] = z.observacoes;
   setEndereco(f, F.inst, z.endereco);
 
@@ -230,6 +230,22 @@ function camposVox(calculo, pedido) {
   f[F.vox.totalAdicional] = brl(v.adicionais.total);
   f[F.vox.totalLinhasContratadas] = String(v.totalNumeros);
   f[F.vox.querPortabilidade] = simNao((pedido.portabilidades || []).length);
+  return f;
+}
+
+// Locação de aparelhos nos campos "Aparelho a ser Locado ou Comprado" (card principal).
+function camposAparelhos(calculo) {
+  const a = calculo.aparelhos;
+  if (!a?.itens.length) return {};
+  const f = {};
+  f[F.aparelhos.tipo] = `Locação ${a.fidelidade} meses`;
+  const frete = calculo.frete
+    ? `\nFrete: ${calculo.frete.nome}${calculo.frete.valor != null ? ` – ${brl(calculo.frete.valor)}` : ''}${calculo.frete.prazo ? ` (${calculo.frete.prazo} dias úteis)` : ''}`
+    : '';
+  f[F.aparelhos.descricao] = a.itens.map((i) => `${i.quantidade} × ${i.nome} – ${brl(i.precoUnit)}/mês`).join('\n') + frete;
+  f[F.aparelhos.quantidade] = String(a.quantidade);
+  if (a.itens.length === 1) f[F.aparelhos.valorUnit] = brl(a.itens[0].precoUnit);
+  f[F.aparelhos.total] = brl(a.mensal);
   return f;
 }
 
@@ -360,7 +376,7 @@ function linha({ produtoId, nome, quantidade, precoCheio, precoFinal }) {
   };
 }
 
-export function linhasProdutos(tipo, { catalogo, calculo, blocos = [], comInstalacao, pedido }) {
+export function linhasProdutos(tipo, { catalogo, calculo, blocos = [], principal = false }) {
   const pb = catalogo.produtosBitrix || {};
   const rows = [];
   if (tipo === 'vox') {
@@ -382,13 +398,26 @@ export function linhasProdutos(tipo, { catalogo, calculo, blocos = [], comInstal
     }
     if (p.discador) rows.push(linha({ produtoId: pb.discador, nome: 'Discador Automático', quantidade: 1, precoFinal: p.discador }));
     if (p.grupoCallCenter) rows.push(linha({ produtoId: pb.grupoCallCenter, nome: 'Grupo Call Center', quantidade: 1, precoFinal: p.grupoCallCenter }));
+    if (p.ativacao) rows.push(linha({ produtoId: pb.ativacaoPhone, nome: 'Ativação de Ramais Neo Phone', quantidade: p.totalRamais, precoFinal: p.ativacaoUnit }));
+  }
+  if (tipo === 'msn') {
+    const m = calculo.msn;
+    const cat = catalogo.msnTalk;
+    const plano = cat.planos.find((x) => x.id === m.planoId);
+    rows.push(linha({ produtoId: plano?.bitrixProdutoId, nome: m.plano, quantidade: 1, precoFinal: m.precoPlano }));
+    for (const a of m.adicionais) rows.push(linha({ produtoId: cat.adicionais.find((x) => x.id === a.id)?.bitrixProdutoId, nome: `MSN Talk — ${a.nome}`, quantidade: a.quantidade, precoFinal: a.precoUnit }));
+    if (m.implantacao) rows.push(linha({ produtoId: cat.implantacao?.bitrixProdutoId ?? pb.msnImplantacao, nome: cat.implantacao?.nome || 'MSN Talk — Implantação', quantidade: 1, precoFinal: m.implantacao }));
   }
   // Portabilidade: no card próprio (tipo 'portabilidade') ou junto no card Neo Vox (blocos do mesmo estado).
   const qtdPort = blocos.reduce((a, b) => a + contarNumerosPortabilidade(b), 0);
   if (qtdPort) rows.push(linha({ produtoId: pb.portabilidade, nome: 'Portabilidade de Números', quantidade: qtdPort, precoFinal: calculo.portabilidade.precoUnit }));
-  if (comInstalacao && calculo.instalacao) {
-    const remota = pedido.conclusao.instalacao === 'remota';
-    rows.push(linha({ produtoId: remota ? pb.instalacaoRemota : pb.instalacaoPresencial, nome: remota ? 'Instalação Remota' : 'Instalação Presencial', quantidade: 1, precoFinal: calculo.instalacao }));
+  // Aparelhos de locação e frete: só no card principal do pedido (Neo Vox, senão Neo Phone).
+  if (principal && calculo.aparelhos) {
+    for (const i of calculo.aparelhos.itens) {
+      const ap = (catalogo.aparelhos || []).find((a) => a.id === i.id);
+      rows.push(linha({ produtoId: ap?.bitrixProdutoIds?.[String(calculo.aparelhos.fidelidade)], nome: `${i.nome} — Locação ${calculo.aparelhos.fidelidade} meses`, quantidade: i.quantidade, precoFinal: i.precoUnit }));
+    }
+    if (calculo.frete?.valor) rows.push(linha({ produtoId: pb.frete, nome: `Frete — ${calculo.frete.nome}`, quantidade: 1, precoFinal: calculo.frete.valor }));
   }
   return rows;
 }
@@ -467,15 +496,18 @@ export async function enviarPedidoAoBitrix({ client, catalogo, pedido, calculo, 
     return id;
   };
 
-  // A instalação entra uma vez só: no card Neo Vox ou, sem linhas, no card Neo Phone.
+  // Aparelhos e frete entram uma vez só, no card principal: Neo Vox ou, sem linhas, Neo Phone.
   const ctx = { catalogo, calculo, pedido };
   const { noCardVox, separados } = agruparPortabilidade(pedido, { temVox: !!calculo.vox });
   if (calculo.vox) {
-    const campos = { ...camposVox(calculo, pedido), ...(noCardVox.length ? camposPortabilidadeGrupo(noCardVox, pedido, calculo) : {}) };
-    await addDeal('vox', noCardVox.length ? 'Neo Vox + Portabilidade' : 'Neo Vox', campos, linhasProdutos('vox', { ...ctx, blocos: noCardVox, comInstalacao: true }));
+    const campos = { ...camposVox(calculo, pedido), ...(noCardVox.length ? camposPortabilidadeGrupo(noCardVox, pedido, calculo) : {}), ...camposAparelhos(calculo) };
+    await addDeal('vox', noCardVox.length ? 'Neo Vox + Portabilidade' : 'Neo Vox', campos, linhasProdutos('vox', { ...ctx, blocos: noCardVox, principal: true }));
   }
   if (calculo.phone) {
-    await addDeal('phone', 'Neo Phone', camposPhone(calculo), linhasProdutos('phone', { ...ctx, comInstalacao: !calculo.vox }));
+    await addDeal('phone', 'Neo Phone', { ...camposPhone(calculo), ...(calculo.vox ? {} : camposAparelhos(calculo)) }, linhasProdutos('phone', { ...ctx, principal: !calculo.vox }));
+  }
+  if (calculo.msn) {
+    await addDeal('msn', 'MSN Talk', {}, linhasProdutos('msn', ctx));
   }
   for (const { uf, blocos } of separados) {
     const detalhe = `${unicos(blocos.map((b) => b.cidade)).join(', ')}/${uf} – ${unicos(blocos.map(operadoraDe)).join(', ')}`;

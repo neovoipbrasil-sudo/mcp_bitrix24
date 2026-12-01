@@ -11,8 +11,8 @@ export const ADMINISTRATIVO = {
 
 // Campo padrão "Tipo" do negócio (lista DEAL_TYPE do Bitrix).
 export const TIPO_NEGOCIO = {
-  novo: { vox: 'SALE', phone: 'UC_JUD1FN', portabilidade: 'SALE' }, // Neo Vox / Neo Phone
-  aditivo: { vox: 'UC_TF3A56', phone: 'UC_K46OU9', portabilidade: 'UC_TF3A56' }, // Aditivo Neo Vox / Aditivo Neo Phone
+  novo: { vox: 'SALE', phone: 'UC_JUD1FN', portabilidade: 'SALE', msn: 'UC_TYCQ7Q' }, // Neo Vox / Neo Phone / Chatbot (MSN Talk)
+  aditivo: { vox: 'UC_TF3A56', phone: 'UC_K46OU9', portabilidade: 'UC_TF3A56', msn: 'UC_TYCQ7Q' }, // Aditivo Neo Vox / Aditivo Neo Phone / Chatbot
 };
 
 export const ORIGINATOR_ID = 'formulario-pedidos';
@@ -89,6 +89,11 @@ export const F = {
   valorInstalacao: 'UF_CRM_65BBEDEB77F3E',
   observacoes: 'UF_CRM_65BBEDE93387D',
   inst: { logradouro: 'UF_CRM_65BBEDE97E2DB', numero: 'UF_CRM_65BBEDE9CC615', bairro: 'UF_CRM_65BBEDEA1D04E', complemento: 'UF_CRM_65BBEDEA6498F', cep: 'UF_CRM_65BBEDEAA948C', cidade: 'UF_CRM_65BBEDEAE7EDC', uf: 'UF_CRM_65BBEDEB337B9' },
+  // Locação de aparelhos (campos "(Clientes)" que o Jotform tinha)
+  aparelhos: {
+    tipo: 'UF_CRM_1728395256306', quantidade: 'UF_CRM_1728395297524', valorUnit: 'UF_CRM_1728395332430',
+    total: 'UF_CRM_1728395444599', descricao: 'UF_CRM_1728396253394',
+  },
   // Arquivos (campos do tipo arquivo, múltiplos)
   arqDocumentoPF: 'UF_CRM_1707479591',
   arqDocumentosGerais: 'UF_CRM_1691521011524',

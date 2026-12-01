@@ -7,6 +7,7 @@ import { montarResumo, resumoEmTexto, emailHtml } from './shared/summary.js';
 import { enviarPedidoAoBitrix, buscarCliente } from './bitrix-order.js';
 import { onlyDigits } from './shared/validators.js';
 import { STATUS, resumir } from './pedidos-store.js';
+import { createFrete, itensParaFrete } from './frete.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(here, 'public');
@@ -40,7 +41,9 @@ function novoPedidoId(now) {
 const nomeCliente = (p) => (p.cliente?.tipo === 'PF' ? p.cliente.pf?.nome : p.cliente?.pj?.razaoSocial);
 
 // Formulário de pedidos (/formulario) + painel (/formulario/admin): pedidos, catálogo e usuários.
-export function createPedidosRouter({ catalogStore, pedidosStore, bitrixClient, mailer, userStore, now = () => new Date(), enviar = enviarPedidoAoBitrix }) {
+export function createPedidosRouter({ catalogStore, pedidosStore, bitrixClient, mailer, userStore, frete = createFrete({}), now = () => new Date(), enviar = enviarPedidoAoBitrix }) {
+  // Catálogo com o indicador de que a cotação de frete está disponível (usado na validação e no formulário).
+  const catalogoAtual = () => ({ ...catalogStore.get(), freteDisponivel: frete.enabled });
   const router = express.Router();
   const envios = new Map(); // envioId -> Promise do resultado (evita pedido duplicado em clique duplo / reenvio)
   const adminSessions = new Map();
@@ -137,7 +140,22 @@ export function createPedidosRouter({ catalogStore, pedidosStore, bitrixClient, 
   const api = express.Router();
   api.use((req, res, next) => (chaveOk(req) ? next() : res.status(403).json({ erro: 'Acesso restrito.' })));
 
-  api.get('/catalogo', (req, res) => res.json(catalogStore.getPublic()));
+  api.get('/catalogo', (req, res) => res.json({ ...catalogStore.getPublic(), freteDisponivel: frete.enabled }));
+
+  // Cotação do frete dos aparelhos de locação para o CEP de instalação.
+  api.post('/frete', express.json({ limit: '50kb' }), async (req, res) => {
+    if (!frete.enabled) return res.status(503).json({ erro: 'Cotação de frete não configurada: o frete será calculado pelo administrativo.' });
+    const catalogo = catalogStore.get();
+    const itens = itensParaFrete(catalogo, { aparelhos: { itens: req.body?.aparelhos || {} } });
+    try {
+      const opcoes = await frete.cotar({ origemCep: catalogo.frete?.origemCep, destinoCep: req.body?.cep, itens });
+      if (!opcoes.length) return res.status(422).json({ erro: 'Nenhuma transportadora atende esse CEP com esses aparelhos.' });
+      res.json({ opcoes });
+    } catch (err) {
+      console.error('formulario: cotação de frete falhou', err.message);
+      res.status(502).json({ erro: `Não foi possível cotar o frete agora (${err.message}).` });
+    }
+  });
 
   // Cliente já cadastrado no Bitrix? Responde só se existe — nada além disso.
   api.get('/cliente', async (req, res) => {
@@ -165,7 +183,20 @@ export function createPedidosRouter({ catalogStore, pedidosStore, bitrixClient, 
     const pedido = req.body?.pedido;
     const envioId = String(req.body?.envioId || '');
     if (!pedido || !/^[\w-]{8,64}$/.test(envioId)) return res.status(400).json({ erro: 'Pedido inválido.' });
-    const { erros, calculo } = validarPedido(catalogStore.get(), pedido);
+    // Frete: o servidor cota de novo e usa o SEU valor (o do navegador é só exibição).
+    if (pedido.aparelhos?.quer && frete.enabled && pedido.frete?.servicoId) {
+      const catalogo = catalogStore.get();
+      try {
+        const opcoes = await frete.cotar({ origemCep: catalogo.frete?.origemCep, destinoCep: pedido.conclusao?.endereco?.cep, itens: itensParaFrete(catalogo, pedido) });
+        const escolhida = opcoes.find((o) => o.servicoId === String(pedido.frete.servicoId));
+        if (!escolhida) return res.status(422).json({ erro: 'O frete escolhido não está mais disponível.', erros: [{ campo: 'frete', mensagem: 'O frete mudou. Calcule de novo e escolha uma opção.' }] });
+        pedido.frete = escolhida;
+      } catch (err) {
+        console.error('formulario: recotação do frete falhou', err.message);
+        pedido.frete = { pendente: true, nome: 'Frete a calcular pelo administrativo' };
+      }
+    }
+    const { erros, calculo } = validarPedido(catalogoAtual(), pedido);
     if (erros.length) return res.status(422).json({ erro: 'Há campos com problema.', erros });
 
     // Aditivo só para cliente já cadastrado no Bitrix24. Se o Bitrix estiver fora, o pedido segue e fica salvo.
