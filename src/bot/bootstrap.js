@@ -22,6 +22,7 @@ import { createPedidosRouter } from '../pedidos/router.js';
 import { createCatalogStore } from '../pedidos/catalog-store.js';
 import { createMailer } from '../pedidos/mailer.js';
 import { createPedidosStore } from '../pedidos/pedidos-store.js';
+import { createFrete } from '../pedidos/frete.js';
 
 const PORT = process.env.BOT_PORT || 3300;
 
@@ -148,6 +149,7 @@ app.use('/formulario', createPedidosRouter({
   catalogStore: createCatalogStore({ filePath: `${pedidosDataDir}/pedidos-catalogo.json` }),
   bitrixClient,
   mailer: createMailer(),
+  frete: createFrete(),
   userStore: reportUserStore,
   pedidosStore: createPedidosStore({ dir: `${pedidosDataDir}/pedidos` }),
 }));

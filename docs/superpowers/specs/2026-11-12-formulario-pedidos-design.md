@@ -244,3 +244,13 @@ O bot não existe como serviço no Easypanel, então o formulário roda como ser
 - **Portabilidade:** números com 8 ou 9 dígitos depois do DDD (nunca mais de 9).
 - **Tarifas:** Pós/Pré com 3 casas decimais (antes saíam arredondadas para 2); Ilimitado grava "Ilimitado".
 - **Neo Phone:** Desconto Total (%), Desconto Total (R$) = desconto mensal das licenças, Valor total dos benefícios = desconto mensal × meses de fidelidade.
+
+## Atualizações de 2026-12-01
+- Texto: "Vendedor (Neo VoIP)" (antes "Connect").
+- **Ativação por unidade:** R$ 25 por linha em todos os planos Neo Vox (inclusive Ilimitado) e R$ 50 por licença/ramal Neo Phone. **Instalação não é mais cobrada** (o tipo remota/presencial continua como informação; campo do card = "Sem custo").
+- **Locação de aparelhos** (etapa "Aparelhos", com Neo Vox/Neo Phone): preço mensal pelo prazo da fidelidade (12/24/36), itens do catálogo do Bitrix (Fanvil, Grandstream, Khomp, headset) com preços do snapshot de 16/11; editáveis na aba "Aparelhos" (inclui peso e medidas para o frete).
+- **Frete pelo CEP** (Melhor Envio): o vendedor calcula na Conclusão e escolhe a opção; o servidor recota no envio e usa o próprio valor. Variáveis: `MELHOR_ENVIO_TOKEN`, `MELHOR_ENVIO_USER_AGENT`, `MELHOR_ENVIO_SANDBOX=1` (testes). Sem token, o frete fica "a calcular pelo administrativo". Frete entra na adesão.
+- **MSN Talk:** produto marcável junto com Neo Vox/Neo Phone (ou sozinho). Plano mensal + adicionais + implantação única (R$ 699). No catálogo do Bitrix quase todos os planos estão com preço R$ 0, por isso vêm **desativados** até o admin preencher o preço na aba "MSN Talk – planos". Card próprio, tipo "Chatbot" (`UC_TYCQ7Q`).
+- Bitrix: aparelhos e frete no card principal (Neo Vox, senão Neo Phone), nos campos "Aparelho a ser Locado ou Comprado" e nas linhas de produto; ativação do Neo Phone como linha "Ativação de Ramais Neo Phone".
+- Catálogo gravado no servidor é migrado sozinho (`esquema: 2`).
+- **Incidente 2026-12-01:** a API do Bitrix24 responde `FEATURE_NOT_AVAILABLE_ON_CURRENT_PLAN` para todos os métodos (plano da assinatura). Pedidos ficam salvos no painel como "Falhou no Bitrix" e podem ser reenviados quando o plano voltar.

@@ -29,7 +29,7 @@ export function montarResumo(pedido, calculo) {
     ]);
   }
 
-  add('Produtos', [['Tipo do pedido', pedido.tipoPedido === 'aditivo' ? 'Aditivo (cliente já cadastrado)' : 'Contrato novo'], ['Escolha', PRODUTOS[pedido.produtos]], pedido.fidelidade && ['Fidelidade', `${pedido.fidelidade} meses`]]);
+  add('Produtos', [['Tipo do pedido', pedido.tipoPedido === 'aditivo' ? 'Aditivo (cliente já cadastrado)' : 'Contrato novo'], ['Escolha', [PRODUTOS[pedido.produtos], pedido.temMsn ? 'MSN Talk' : null].filter(Boolean).join(' + ')], pedido.fidelidade && ['Fidelidade', `${pedido.fidelidade} meses`]]);
 
   const v = calculo.vox;
   if (v) {
@@ -55,14 +55,34 @@ export function montarResumo(pedido, calculo) {
       p.gravacao?.total && ['Gravação extra', `${p.gravacao.pacotes} × ${p.gravacao.nome}`],
       p.discador && ['Discador automático', brl(p.discador)],
       p.grupoCallCenter && ['Grupo Call Center', brl(p.grupoCallCenter)],
+      p.ativacao && ['Ativação (cobrança única)', `${p.totalRamais} × ${brl(p.ativacaoUnit)} = ${brl(p.ativacao)}`],
       ['Mensal Neo Phone', brl(p.mensal)],
+    ]);
+  }
+
+  const a = calculo.aparelhos;
+  if (a?.itens.length) {
+    add(`Locação de aparelhos (${a.fidelidade} meses)`, [
+      ...a.itens.map((i) => [i.nome, `${i.quantidade} × ${brl(i.precoUnit)}/mês`]),
+      ['Mensal aparelhos', brl(a.mensal)],
+      ['Frete', calculo.frete?.valor != null ? `${calculo.frete.nome} – ${brl(calculo.frete.valor)}${calculo.frete.prazo ? ` (${calculo.frete.prazo} dias úteis)` : ''}` : (pedido.frete?.pendente ? 'A calcular pelo administrativo' : 'A calcular')],
+    ]);
+  }
+
+  const m = calculo.msn;
+  if (m) {
+    add('MSN Talk', [
+      ['Plano', `${m.plano} – ${brl(m.precoPlano)}/mês`],
+      ...m.adicionais.map((x) => [x.nome, `${x.quantidade} × ${brl(x.precoUnit)}`]),
+      m.implantacao && ['Implantação (cobrança única)', brl(m.implantacao)],
+      ['Mensal MSN Talk', brl(m.mensal)],
     ]);
   }
 
   const z = pedido.conclusao || {};
   add('Conclusão', [
     ['Vencimento', z.vencimento ? `Dia ${z.vencimento}` : null],
-    ['Instalação', z.instalacao ? `${z.instalacao === 'remota' ? 'Remota' : 'Presencial'} – ${brl(calculo.instalacao)}` : null],
+    ['Instalação', z.instalacao ? `${z.instalacao === 'remota' ? 'Remota' : 'Presencial'} (sem custo)` : null],
     ['Endereço de instalação', z.endereco ? `${z.endereco.logradouro || ''}, ${z.endereco.numero || ''} – ${z.endereco.cidade || ''}/${z.endereco.uf || ''}` : null],
   ]);
 

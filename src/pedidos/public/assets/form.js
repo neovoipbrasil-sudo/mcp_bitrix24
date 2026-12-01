@@ -1,5 +1,5 @@
 import { mask, onlyDigits, UFS, validateValue, isValidCNPJ, isValidCPF } from '/formulario/shared/validators.js';
-import { calcularPedido, tiposVoxDisponiveis, resolverPlanoVox, brl, contarNumerosPortabilidade } from '/formulario/shared/pricing.js';
+import { calcularPedido, tiposVoxDisponiveis, resolverPlanoVox, brl, contarNumerosPortabilidade, aparelhosDisponiveis } from '/formulario/shared/pricing.js';
 import { validarPedido, ARQ_MAX_BYTES } from '/formulario/shared/validate-order.js';
 import { montarResumo } from '/formulario/shared/summary.js';
 
@@ -26,7 +26,12 @@ function novoPedido() {
       contatos: { gestor: pessoaVazia(), financeiro: pessoaVazia(), tecnico: pessoaVazia(), testemunha: { nome: '', email: '' } },
     },
     produtos: '',
+    temMsn: false,
+    sel: { vox: false, phone: false, msn: false },
     fidelidade: '',
+    aparelhos: { quer: null, itens: {} },
+    frete: null,
+    msn: { planoId: '', adicionais: {} },
     vox: { tipoId: '', linhas: '', planoPreId: '', ddd: '', adicionais: { quer: null, quantidade: '' } },
     querPortabilidade: null,
     portabilidades: [],
@@ -65,7 +70,13 @@ function salvarRascunho() {
 function carregarRascunho() {
   try {
     const r = JSON.parse(localStorage.getItem(RASCUNHO) || 'null');
-    if (r?.pedido) { state.pedido = { ...novoPedido(), ...r.pedido }; state.etapa = Number(r.etapa) || 0; return true; }
+    if (r?.pedido) {
+      state.pedido = { ...novoPedido(), ...r.pedido };
+      const p = state.pedido;
+      if (!r.pedido.sel) p.sel = { vox: ['vox', 'ambos'].includes(p.produtos), phone: ['phone', 'ambos'].includes(p.produtos), msn: !!p.temMsn };
+      state.etapa = Number(r.etapa) || 0;
+      return true;
+    }
   } catch { /* ignora */ }
   return false;
 }
@@ -165,6 +176,9 @@ const botaoCopiar = (acao, texto) => `<button type="button" class="mini" data-ac
 // ------------------------------------------------------------------ etapas
 const temVox = () => ['vox', 'ambos'].includes(state.pedido.produtos);
 const temPhone = () => ['phone', 'ambos'].includes(state.pedido.produtos);
+const temMsn = () => !!state.pedido.temMsn;
+const temAparelhos = () => temVox() || temPhone();
+const planosMsnAtivos = () => (catalogo.msnTalk?.planos || []).filter((p) => p.ativo);
 
 const ETAPAS = [
   { id: 'origem', titulo: 'Quem preenche', prefixos: ['origem'], render: etapaOrigem },
@@ -173,7 +187,9 @@ const ETAPAS = [
   { id: 'vox', titulo: 'Neo Vox', prefixos: ['vox'], mostrar: temVox, render: etapaVox },
   { id: 'port', titulo: 'Portabilidade', prefixos: ['portabilidades', 'portabilidade', 'querPortabilidade'], mostrar: temVox, render: etapaPortabilidade },
   { id: 'phone', titulo: 'Neo Phone', prefixos: ['phone', 'gravacao'], mostrar: temPhone, render: etapaPhone },
-  { id: 'conclusao', titulo: 'Conclusão', prefixos: ['conclusao'], render: etapaConclusao },
+  { id: 'aparelhos', titulo: 'Aparelhos', prefixos: ['aparelhos'], mostrar: temAparelhos, render: etapaAparelhos },
+  { id: 'msn', titulo: 'MSN Talk', prefixos: ['msn'], mostrar: temMsn, render: etapaMsn },
+  { id: 'conclusao', titulo: 'Conclusão', prefixos: ['conclusao', 'frete'], render: etapaConclusao },
   { id: 'resumo', titulo: 'Revisão e envio', prefixos: [], render: etapaResumo },
 ];
 const etapasVisiveis = () => ETAPAS.filter((e) => !e.mostrar || e.mostrar());
@@ -183,7 +199,7 @@ function etapaOrigem() {
   const lista = (o.tipo === 'revenda' ? catalogo.revendas : catalogo.vendedores).filter((x) => x.ativo);
   return `<h2 class="titulo">Quem está preenchendo</h2>
   <p class="sub">Escolha seu nome na lista. Seus dados são preenchidos sozinhos e podem ser corrigidos se estiverem desatualizados.</p>
-  ${opcoes({ path: 'origem.tipo', label: 'Você é Vendedor ou Revenda?', itens: [{ valor: 'vendedor', texto: 'Vendedor (Connect)' }, { valor: 'revenda', texto: 'Revenda' }] })}
+  ${opcoes({ path: 'origem.tipo', label: 'Você é Vendedor ou Revenda?', itens: [{ valor: 'vendedor', texto: 'Vendedor (Neo VoIP)' }, { valor: 'revenda', texto: 'Revenda' }] })}
   ${o.tipo && !lista.length ? aviso('alerta', 'Nenhum nome cadastrado ainda. Peça ao administrador para cadastrar no painel do catálogo.') : ''}
   ${o.tipo ? selecao({ path: 'origem.id', label: o.tipo === 'revenda' ? 'Revenda' : 'Vendedor', itens: lista.map((x) => ({ valor: x.id, texto: x.nome })), rerender: true }) : ''}
   ${o.id ? `<div class="linha">
@@ -272,13 +288,19 @@ function etapaCliente() {
 
 function etapaProdutos() {
   const p = state.pedido;
+  const algum = p.sel.vox || p.sel.phone || p.sel.msn;
   const fids = catalogo.regras.fidelidades.map((f) => ({ valor: String(f), texto: `${f} meses` }));
-  if (p.produtos === 'vox') fids.push({ valor: 'sem', texto: 'Sem fidelidade (somente planos Pré)' });
+  if (p.sel.vox && !p.sel.phone && !p.sel.msn) fids.push({ valor: 'sem', texto: 'Sem fidelidade (somente planos Pré)' });
+  const caixa = (k, texto, desabilitado = false) => `<label><input type="checkbox" data-sel="${k}" ${p.sel[k] ? 'checked' : ''} ${desabilitado ? 'disabled' : ''}> ${texto}</label>`;
+  const semMsn = !planosMsnAtivos().length;
   return `<h2 class="titulo">Produtos</h2>
-  <p class="sub">Só aparecem as etapas dos produtos escolhidos.</p>
-  ${opcoes({ path: 'produtos', label: 'Quais produtos o cliente deseja?', itens: [
-    { valor: 'ambos', texto: 'Linhas + Ramais (Neo Vox + Neo Phone)' }, { valor: 'vox', texto: 'Somente Linhas (Neo Vox)' }, { valor: 'phone', texto: 'Somente Ramais (Neo Phone)' }] })}
-  ${p.produtos ? opcoes({ path: 'fidelidade', label: 'Fidelidade do contrato', itens: fids }) : ''}
+  <p class="sub">Marque tudo o que o cliente vai contratar. Só aparecem as etapas dos produtos escolhidos.</p>
+  <fieldset class="grupo${erroDe('produtos') ? ' erro' : ''}"><legend>Quais produtos o cliente deseja?</legend>
+    <div class="opcoes">${caixa('vox', 'Linhas (Neo Vox)')}${caixa('phone', 'Ramais (Neo Phone)')}${caixa('msn', 'MSN Talk', semMsn)}</div>
+    ${erroDe('produtos') ? `<span class="msg-erro" role="alert">${esc(erroDe('produtos'))}</span>` : ''}
+  </fieldset>
+  ${semMsn ? '<p class="ajuda">MSN Talk: os planos ainda não têm preço no catálogo. O administrativo precisa preencher no painel.</p>' : ''}
+  ${algum ? opcoes({ path: 'fidelidade', label: 'Fidelidade do contrato', itens: fids }) : ''}
   ${p.produtos === 'ambos' ? aviso('info', 'A fidelidade vale para o contrato inteiro. Exceção: se as linhas forem do plano <b>Pré</b>, elas ficam sem fidelidade e a fidelidade vale só para os ramais.') : ''}`;
 }
 
@@ -407,16 +429,61 @@ function etapaPhone() {
   ${gcObrig ? aviso('info', `Com mais de ${catalogo.regras.limiteStandardSemGrupoCallCenter} licenças Standard, o Grupo Call Center é obrigatório e já foi incluído.`) : ''}`;
 }
 
+function etapaAparelhos() {
+  const p = state.pedido;
+  const fid = p.fidelidade === 'sem' ? null : Number(p.fidelidade);
+  let lista = '';
+  if (p.aparelhos.quer) {
+    if (!fid) lista = aviso('alerta', 'A locação de aparelhos precisa de fidelidade (12, 24 ou 36 meses). Volte em Produtos e escolha a fidelidade.');
+    else {
+      const disp = aparelhosDisponiveis(catalogo, fid);
+      lista = disp.length ? `<div class="rolavel"><table class="tab"><thead><tr><th>Aparelho</th><th class="num">Locação ${fid} meses</th><th>Quantidade</th></tr></thead><tbody>
+        ${disp.map((a) => `<tr><td>${esc(a.nome)}<br><span class="ajuda">${esc(a.categoria || '')}</span></td><td class="num">${brl(a.precos[String(fid)])}/mês</td>
+          <td style="max-width:120px">${campo({ path: `aparelhos.itens.${a.id}`, label: '', tipo: 'int' })}</td></tr>`).join('')}</tbody></table></div>`
+        : aviso('alerta', `Não há aparelho para locação em ${fid} meses no catálogo.`);
+    }
+  }
+  return `<h2 class="titulo">Locação de aparelhos</h2>
+  <p class="sub">Telefones IP, conversores (ATA) e headsets em locação pelo prazo da fidelidade. O frete é calculado na etapa Conclusão, pelo CEP de instalação.</p>
+  ${opcoes({ path: 'aparelhos.quer', label: 'O cliente vai locar aparelhos?', itens: [{ valor: 'true', texto: 'Sim' }, { valor: 'false', texto: 'Não' }], tipoValor: 'bool' })}
+  ${erroDe('aparelhos') ? aviso('erro', esc(erroDe('aparelhos'))) : ''}
+  ${lista}`;
+}
+
+function etapaMsn() {
+  const cat = catalogo.msnTalk || { planos: [], adicionais: [] };
+  const planos = planosMsnAtivos();
+  const adic = cat.adicionais.filter((a) => a.ativo);
+  return `<h2 class="titulo">MSN Talk</h2>
+  <p class="sub">Plano mensal, adicionais e implantação (cobrança única de ${brl(cat.implantacao?.preco || 0)}).</p>
+  ${erroDe('msn') ? aviso('erro', esc(erroDe('msn'))) : ''}
+  ${opcoes({ path: 'msn.planoId', label: 'Plano MSN Talk', itens: planos.map((x) => ({ valor: x.id, texto: `${x.nome} — ${brl(x.preco)}/mês` })) })}
+  ${adic.length ? `<h3>Adicionais (opcional)</h3>${adic.map((a) => `<div class="linha">${campo({ path: `msn.adicionais.${a.id}`, label: `${a.nome} — ${brl(a.preco)} cada`, tipo: 'int', opcional: true })}</div>`).join('')}` : ''}`;
+}
+
+function blocoFrete() {
+  const p = state.pedido;
+  const temItens = p.aparelhos?.quer && Object.values(p.aparelhos.itens || {}).some((q) => Number(q) > 0);
+  if (!temAparelhos() || !temItens) return '';
+  if (!catalogo.freteDisponivel) return `<h3>Frete dos aparelhos</h3>${aviso('info', 'A cotação automática de frete ainda não está configurada. O frete será calculado pelo administrativo.')}`;
+  const opcoesFrete = state.opcoesFrete || [];
+  return `<h3>Frete dos aparelhos</h3>
+  <p class="ajuda">Cotação para o CEP do endereço de instalação.</p>
+  <p><button type="button" class="mini" data-acao="calcular-frete">${opcoesFrete.length ? 'Calcular de novo' : 'Calcular frete'}</button></p>
+  ${state.erroFrete ? aviso('erro', esc(state.erroFrete)) : ''}${erroDe('frete') ? aviso('erro', esc(erroDe('frete'))) : ''}
+  ${opcoesFrete.length ? opcoes({ path: 'freteId', label: 'Escolha o frete', itens: opcoesFrete.map((o) => ({ valor: o.servicoId, texto: `${o.nome} — ${brl(o.valor)}${o.prazo ? ` (${o.prazo} dias úteis)` : ''}` })) }) : ''}`;
+}
+
 function etapaConclusao() {
   const p = state.pedido;
   const fonte = p.cliente.tipo === 'PF' ? 'cliente.pf.endereco' : 'cliente.pj.endereco';
-  const inst = catalogo.regras.instalacao;
   return `<h2 class="titulo">Conclusão do pedido</h2>
   ${ehAditivo() ? '' : `<div class="linha">${selecao({ path: 'conclusao.vencimento', label: 'Dia de vencimento da fatura', itens: catalogo.regras.vencimentos.map((d) => ({ valor: d, texto: `Dia ${d}` })) })}</div>`}
-  ${opcoes({ path: 'conclusao.instalacao', label: 'Instalação do serviço', itens: [{ valor: 'remota', texto: `Remota (todo o Brasil) — ${brl(inst.remota)}` }, { valor: 'presencial', texto: `Presencial (consultar disponibilidade) — ${brl(inst.presencial)}` }] })}
+  ${opcoes({ path: 'conclusao.instalacao', label: 'Instalação do serviço (sem custo)', itens: [{ valor: 'remota', texto: 'Remota (todo o Brasil)' }, { valor: 'presencial', texto: 'Presencial (consultar disponibilidade)' }] })}
   ${campo({ path: 'conclusao.observacoes', label: 'Observações importantes do projeto', tipo: 'textarea' })}
   <h3>Endereço de instalação ${ehAditivo() ? '' : `<span class="acao">${botaoCopiar(`copiar-endereco:${fonte}`, 'Mesmo endereço de cobrança')}</span>`}</h3>
-  ${endereco('conclusao.endereco')}`;
+  ${endereco('conclusao.endereco')}
+  ${blocoFrete()}`;
 }
 
 function etapaResumo() {
@@ -449,6 +516,10 @@ function pedidoParaEnvio() {
   if (!['vox', 'ambos'].includes(p.produtos)) { delete p.vox; p.portabilidades = []; }
   if (!p.querPortabilidade) p.portabilidades = [];
   if (!['phone', 'ambos'].includes(p.produtos)) delete p.phone;
+  if (!p.temMsn) delete p.msn;
+  if (!['vox', 'phone', 'ambos'].includes(p.produtos) || !p.aparelhos?.quer) { p.aparelhos = { quer: false, itens: {} }; p.frete = null; }
+  delete p.sel;
+  delete p.freteId;
   if (p.vox) p.vox.linhas = onlyDigits(p.vox.linhas) ? Number(onlyDigits(p.vox.linhas)) : '';
   if (p.cliente.tipo === 'PF') delete p.cliente.pj; else if (p.cliente.tipo === 'PJ') delete p.cliente.pf;
   if (p.tipoPedido === 'aditivo') {
@@ -480,8 +551,12 @@ function renderPainel() {
   if (c.vox) linhas.push(['Neo Vox / mês', brl(c.vox.mensal)]);
   if (c.phone) linhas.push(['Neo Phone / mês', brl(c.phone.mensal)]);
   if (c.portabilidade) linhas.push([`Portabilidade (${c.portabilidade.numeros})`, brl(c.portabilidade.total)]);
-  if (c.vox?.ativacao) linhas.push(['Ativação', brl(c.vox.ativacao)]);
-  if (c.instalacao != null) linhas.push(['Instalação', brl(c.instalacao)]);
+  if (c.aparelhos?.mensal) linhas.push(['Aparelhos / mês', brl(c.aparelhos.mensal)]);
+  if (c.msn) linhas.push(['MSN Talk / mês', brl(c.msn.mensal)]);
+  const ativacao = (c.vox?.ativacao || 0) + (c.phone?.ativacao || 0);
+  if (ativacao) linhas.push(['Ativação', brl(ativacao)]);
+  if (c.frete?.valor) linhas.push(['Frete', brl(c.frete.valor)]);
+  if (c.msn?.implantacao) linhas.push(['Implantação MSN Talk', brl(c.msn.implantacao)]);
   $('#painel').innerHTML = `<h2>Valores do pedido</h2>${linhas.length ? `<dl>${linhas.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}
     <dt class="total">Valor mensal</dt><dd class="total">${brl(c.mensal)}</dd>
     <dt>Adesão (única)</dt><dd>${brl(c.adesao)}</dd>
@@ -522,6 +597,7 @@ function errosDaEtapa(etapa) {
     else if (doc && b?.doc !== doc) out.clienteBitrix = 'Aguarde a busca do cliente no Bitrix24 (saia do campo do documento).';
   }
   if (etapa.id === 'vox' && p.vox.adicionais.quer == null) out['vox.adicionais.quer'] = 'Responda se deseja números adicionais.';
+  if (etapa.id === 'aparelhos' && p.aparelhos.quer == null) out['aparelhos.quer'] = 'Responda se o cliente vai locar aparelhos.';
   if (etapa.id === 'port') {
     if (p.querPortabilidade == null) out.querPortabilidade = 'Responda se deseja portabilidade.';
     if (p.querPortabilidade && !p.portabilidades.length) out.portabilidade = 'Adicione ao menos um bloco de portabilidade.';
@@ -669,6 +745,7 @@ function acao(nome) {
   if (cmd === 'rem-numero') p.portabilidades[Number(a)].numeros.splice(Number(b), 1);
   if (cmd === 'copiar-tecnico') copiarPessoa(`portabilidades.${a}.tecnico`, 'cliente.contatos.tecnico');
   if (cmd === 'copiar-endereco') set(p, 'conclusao.endereco', { ...get(p, a) });
+  if (cmd === 'calcular-frete') return void calcularFrete();
   if (cmd === 'novo') {
     state.pedido = novoPedido(); state.etapa = 0; state.erros = {}; state.resultado = null; state.envioId = uid();
     Object.keys(avisos).forEach((k) => delete avisos[k]);
@@ -708,6 +785,41 @@ function lerArquivos(input) {
 }
 
 // ------------------------------------------------------------------ eventos
+// Produtos marcados → "produtos" (linhas/ramais) + "temMsn".
+function escolherProduto(k, marcado) {
+  const p = state.pedido;
+  p.sel = { ...p.sel, [k]: marcado };
+  p.produtos = p.sel.vox && p.sel.phone ? 'ambos' : p.sel.vox ? 'vox' : p.sel.phone ? 'phone' : '';
+  p.temMsn = !!p.sel.msn;
+  if (p.fidelidade === 'sem' && !(p.sel.vox && !p.sel.phone && !p.sel.msn)) p.fidelidade = '';
+  delete state.erros.produtos;
+  limparFrete();
+  render();
+}
+
+function limparFrete() {
+  state.pedido.frete = null;
+  state.pedido.freteId = '';
+  state.opcoesFrete = null;
+  state.erroFrete = null;
+}
+
+async function calcularFrete() {
+  const p = state.pedido;
+  state.erroFrete = null;
+  const cep = onlyDigits(p.conclusao.endereco?.cep);
+  if (cep.length !== 8) { state.erroFrete = 'Preencha o CEP do endereço de instalação antes de calcular o frete.'; return render(); }
+  try {
+    const r = await fetch('/formulario/api/frete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cep, aparelhos: p.aparelhos.itens }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) state.erroFrete = d.erro || 'Não foi possível calcular o frete.';
+    else { state.opcoesFrete = d.opcoes; p.frete = null; p.freteId = ''; }
+  } catch {
+    state.erroFrete = 'Sem conexão para calcular o frete. Tente de novo.';
+  }
+  render();
+}
+
 function bind() {
   const etapaEl = $('#etapa');
   etapaEl.addEventListener('input', (ev) => {
@@ -720,6 +832,7 @@ function bind() {
     if (tipo === 'ddd') v = onlyDigits(v).slice(0, 2);
     if (v !== el.value) el.value = v;
     set(state.pedido, el.dataset.path, v);
+    if (el.dataset.path.startsWith('aparelhos.itens') || el.dataset.path === 'conclusao.endereco.cep') limparFrete();
     renderPainel();
     salvarRascunho();
   });
@@ -727,6 +840,7 @@ function bind() {
   etapaEl.addEventListener('change', (ev) => {
     const el = ev.target;
     if (el.dataset.arquivo) return lerArquivos(el);
+    if (el.dataset.sel) return escolherProduto(el.dataset.sel, el.checked);
     if (!el.dataset.path) return;
     let v = el.type === 'checkbox' ? el.checked : el.value;
     if (el.dataset.valorTipo === 'bool') v = v === 'true';
@@ -735,7 +849,8 @@ function bind() {
     if (el.dataset.path === 'origem.tipo') { state.pedido.origem.id = ''; state.pedido.vox.tipoId = ''; }
     if (el.dataset.path === 'tipoPedido' || el.dataset.path === 'cliente.tipo') { delete avisos.cliente; state.clienteBitrix = null; delete state.erros.clienteBitrix; }
     if (el.dataset.path === 'origem.id') aoEscolherOrigem();
-    if (el.dataset.path === 'produtos' && state.pedido.produtos !== 'vox' && state.pedido.fidelidade === 'sem') state.pedido.fidelidade = '';
+    if (el.dataset.path === 'freteId') state.pedido.frete = (state.opcoesFrete || []).find((o) => o.servicoId === el.value) || null;
+    if (el.dataset.path === 'aparelhos.quer' || el.dataset.path === 'fidelidade') limparFrete();
     if (el.dataset.path === 'fidelidade' || el.dataset.path === 'vox.tipoId') state.pedido.vox.planoPreId = el.dataset.path === 'vox.tipoId' ? '' : state.pedido.vox.planoPreId;
     if (el.dataset.rerender || el.type === 'checkbox' || el.tagName === 'SELECT') render();
     else { renderPainel(); salvarRascunho(); }

@@ -5,9 +5,10 @@ import path from 'path';
 import express from 'express';
 import request from 'supertest';
 import { isValidCPF, isValidCNPJ, isValidPhone, mask, phoneDigits, phoneCrm, validateValue, isValidDate } from './shared/validators.js';
-import { calcularPedido, resolverPlanoVox, contarNumerosPortabilidade, tiposVoxDisponiveis } from './shared/pricing.js';
+import { calcularPedido, resolverPlanoVox, contarNumerosPortabilidade, tiposVoxDisponiveis, aparelhosDisponiveis } from './shared/pricing.js';
+import { createFrete, itensParaFrete } from './frete.js';
 import { validarPedido } from './shared/validate-order.js';
-import { createCatalogStore } from './catalog-store.js';
+import { createCatalogStore, migrar } from './catalog-store.js';
 import { createPedidosRouter } from './router.js';
 import { createPedidosStore } from './pedidos-store.js';
 import { createReportUserStore } from '../reports/report-users.js';
@@ -85,8 +86,11 @@ describe('preços', () => {
     expect(c.vox.cfop).toBe('5303');
     // 2 × 19,97 + 1 × 27,97 + gravação 7,97
     expect(c.phone.mensal).toBe(75.88);
-    expect(c.instalacao).toBe(50);
-    expect(c.totalContrato).toBe(Math.round(((2127 + 13) * 24 + 75.88 * 24 + 50) * 100) / 100);
+    expect(c.instalacao).toBeNull(); // instalação não é mais cobrada
+    expect(c.vox.ativacao).toBe(750); // 30 linhas × R$ 25 (Ilimitado também cobra)
+    expect(c.phone.ativacao).toBe(150); // 3 licenças × R$ 50
+    expect(c.adesao).toBe(900);
+    expect(c.totalContrato).toBe(Math.round(((2127 + 13) * 24 + 75.88 * 24 + 900) * 100) / 100);
   });
   it('preço especial de revenda no Pré 1 e ativação por linha', () => {
     const p = pedidoPJ({ origem: { tipo: 'revenda', id: 'r1', cnpj: '11.222.333/0001-81', nome: 'Revenda Teste', email: 'revenda@exemplo.com.br', celular: '5561900000002' }, produtos: 'vox', fidelidade: null, vox: { tipoId: 'pre', planoPreId: 'pre-1', linhas: 2, ddd: '11', adicionais: { quer: false } } });
@@ -95,11 +99,11 @@ describe('preços', () => {
     expect(c.vox.ativacao).toBe(50);
     expect(c.vox.cfop).toBe('6303');
   });
-  it('ativação de R$ 25 por linha no Pré e no Pós, não no Ilimitado', () => {
+  it('ativação de R$ 25 por linha em todos os planos Neo Vox', () => {
     const pos = calcularPedido(catalogo, pedidoPJ({ produtos: 'vox', vox: { tipoId: 'full-pos', linhas: 4, ddd: '61', adicionais: { quer: false } } }));
     expect(pos.vox.ativacao).toBe(100);
-    expect(pos.adesao).toBe(150); // 100 ativação + 50 instalação remota
-    expect(calcularPedido(catalogo, pedidoPJ()).vox.ativacao).toBe(0);
+    expect(pos.adesao).toBe(100); // 4 × R$ 25; sem instalação
+    expect(calcularPedido(catalogo, pedidoPJ()).vox.ativacao).toBe(750); // Ilimitado: 30 × R$ 25
     const antigo = { ...catalogo, ativacao: undefined, ativacaoPre: 25 };
     expect(calcularPedido(antigo, pedidoPJ({ produtos: 'vox', vox: { tipoId: 'full-pos', linhas: 2, ddd: '61', adicionais: { quer: false } } })).vox.ativacao).toBe(50);
   });
@@ -126,6 +130,80 @@ describe('validação do pedido', () => {
     expect(campos).toContain('portabilidade');
     expect(campos).toContain('phone');
     expect(campos).toContain('cliente.pj.inscricaoEstadual');
+  });
+});
+
+describe('mudanças de dezembro', () => {
+  const comAparelhos = (over = {}) => pedidoPJ({ produtos: 'vox', aparelhos: { quer: true, itens: { 'fanvil-x1sp': 3, 'headset-ht301': 2 } }, fidelidade: 12, vox: { tipoId: 'full', linhas: 5, ddd: '61', adicionais: { quer: false } }, ...over });
+  it('locação de aparelhos pela fidelidade + frete na adesão', () => {
+    const c = calcularPedido(catalogo, comAparelhos({ frete: { servicoId: '1', nome: 'Correios PAC', valor: 42.5, prazo: 6 } }));
+    expect(c.aparelhos.itens.map((i) => [i.id, i.quantidade, i.precoUnit])).toEqual([['fanvil-x1sp', 3, 28.97], ['headset-ht301', 2, 19.97]]);
+    expect(c.aparelhos.mensal).toBe(126.85); // 3 × 28,97 + 2 × 19,97
+    expect(c.frete.valor).toBe(42.5);
+    expect(c.adesao).toBe(5 * 25 + 42.5);
+    // headset só existe em 12 meses: em 24 meses ele some da lista
+    expect(aparelhosDisponiveis(catalogo, 24).map((a) => a.id)).not.toContain('headset-ht301');
+  });
+  it('com cotação ligada, exige escolher o frete; sem cotação, aceita "a calcular"', () => {
+    const p = comAparelhos();
+    expect(validarPedido({ ...catalogo, freteDisponivel: true }, p).erros.map((e) => e.campo)).toContain('frete');
+    expect(validarPedido({ ...catalogo, freteDisponivel: false }, p).erros.map((e) => e.campo)).not.toContain('frete');
+    expect(validarPedido({ ...catalogo, freteDisponivel: true }, { ...p, frete: { pendente: true } }).erros.map((e) => e.campo)).not.toContain('frete');
+  });
+  it('MSN Talk: plano + adicionais por mês e implantação única; só planos ativos', () => {
+    const cat = { ...catalogo, msnTalk: { ...catalogo.msnTalk, planos: catalogo.msnTalk.planos.map((x, i) => (i === 0 ? { ...x, preco: 399, ativo: true } : x)) } };
+    const p = pedidoPJ({ produtos: '', temMsn: true, msn: { planoId: 'msn-1canal-3u-1gb', adicionais: { 'usuario-simultaneo': 2 } } });
+    const c = calcularPedido(cat, p);
+    expect(c.msn.mensal).toBe(Math.round((399 + 2 * 69.97) * 100) / 100);
+    expect(c.msn.implantacao).toBe(699);
+    expect(c.adesao).toBe(699);
+    expect(validarPedido(cat, p).erros).toEqual([]);
+    // plano com preço zerado vem desativado e não pode ser escolhido
+    expect(calcularPedido(catalogo, p).erros.map((e) => e.campo)).toContain('msn');
+    expect(validarPedido(catalogo, pedidoPJ({ produtos: '', temMsn: false })).erros.map((e) => e.campo)).toContain('produtos');
+  });
+  it('catálogo antigo é migrado: Ilimitado passa a cobrar ativação, ganha aparelhos/frete/MSN e instalação zera', () => {
+    const antigo = JSON.parse(JSON.stringify(catalogo));
+    delete antigo.esquema; delete antigo.aparelhos; delete antigo.msnTalk; delete antigo.frete; delete antigo.ativacaoPhone;
+    antigo.ativacao = { pre: 25, pos: 25, ilimitado: 0 };
+    antigo.regras.instalacao = { remota: 50, presencial: 180 };
+    const m = migrar(antigo);
+    expect(m.ativacao.ilimitado).toBe(25);
+    expect(m.ativacaoPhone).toBe(50);
+    expect(m.regras.instalacao).toEqual({ remota: 0, presencial: 0 });
+    expect(m.aparelhos.length).toBeGreaterThan(0);
+    expect(m.msnTalk.planos.length).toBeGreaterThan(0);
+    expect(m.vendedores).toEqual(antigo.vendedores); // não mexe no que o admin editou
+  });
+  it('frete pelo Melhor Envio: envia peso/medidas e devolve as opções do mais barato ao mais caro', async () => {
+    let enviado;
+    const fetchImpl = async (url, opts) => { enviado = { url, body: JSON.parse(opts.body), auth: opts.headers.Authorization };
+      return { ok: true, status: 200, json: async () => [{ id: 2, name: 'SEDEX', price: '60.10', delivery_time: 2, company: { name: 'Correios' } }, { id: 1, name: 'PAC', price: '35.20', delivery_time: 7, company: { name: 'Correios' } }, { id: 9, name: 'X', error: 'não atende' }] }; };
+    const frete = createFrete({ MELHOR_ENVIO_TOKEN: 'tk' }, { fetchImpl });
+    const opcoes = await frete.cotar({ origemCep: '70714-020', destinoCep: '01310-100', itens: itensParaFrete(catalogo, comAparelhos()) });
+    expect(enviado.url).toMatch(/melhorenvio\.com\.br\/api\/v2\/me\/shipment\/calculate$/);
+    expect(enviado.auth).toBe('Bearer tk');
+    expect(enviado.body.from.postal_code).toBe('70714020');
+    expect(enviado.body.products.find((p) => p.id === 'fanvil-x1sp')).toMatchObject({ quantity: 3, weight: 1 });
+    expect(opcoes.map((o) => [o.nome, o.valor])).toEqual([['Correios PAC', 35.2], ['Correios SEDEX', 60.1]]);
+    expect(createFrete({}).enabled).toBe(false);
+  });
+  it('Bitrix: aparelhos e frete no card principal; MSN Talk em card próprio', async () => {
+    const calls = [];
+    const client = { portal: 'x', call: vi.fn(async (m, p) => { calls.push([m, p]); if (m.endsWith('.list') || m === 'crm.duplicate.findbycomm') return { result: [] }; return { result: 1 }; }) };
+    const cat = { ...catalogo, msnTalk: { ...catalogo.msnTalk, planos: catalogo.msnTalk.planos.map((x, i) => (i === 0 ? { ...x, preco: 399, ativo: true } : x)) } };
+    const pedido = comAparelhos({ temMsn: true, msn: { planoId: 'msn-1canal-3u-1gb', adicionais: {} }, frete: { servicoId: '1', nome: 'Correios PAC', valor: 35.2, prazo: 7 } });
+    const r = await enviarPedidoAoBitrix({ client, catalogo: cat, pedido, calculo: calcularPedido(cat, pedido), pedidoId: 'PED-6', resumoTexto: '', portalHost: 'x' });
+    expect(r.cards.map((c) => c.tipo)).toEqual(['vox', 'msn']);
+    const deals = calls.filter(([m]) => m === 'crm.deal.add').map(([, p]) => p.fields);
+    expect(deals[1].TYPE_ID).toBe('UC_TYCQ7Q');
+    expect(deals[0][F.aparelhos.quantidade]).toBe('5');
+    expect(deals[0][F.aparelhos.descricao]).toMatch(/Frete: Correios PAC/);
+    const [vox, msn] = calls.filter(([m]) => m === 'crm.deal.productrows.set').map(([, p]) => p.rows);
+    expect(vox.find((x) => x.PRODUCT_ID === 502)).toMatchObject({ QUANTITY: 3, PRICE: 28.97 }); // Fanvil X1SP 12 meses
+    expect(vox.find((x) => x.PRODUCT_ID === 620)).toMatchObject({ QUANTITY: 1, PRICE: 35.2 }); // frete
+    expect(msn.find((x) => x.PRODUCT_ID === 996)).toMatchObject({ PRICE: 399 });
+    expect(msn.find((x) => x.PRODUCT_ID === 866)).toMatchObject({ PRICE: 699 }); // implantação
   });
 });
 
@@ -234,26 +312,27 @@ describe('envio ao Bitrix', () => {
     const [vox, phone, port] = rows;
     expect(vox[0]).toMatchObject({ PRODUCT_ID: 704, QUANTITY: 30, PRICE: 70.9, DISCOUNT_SUM: 70.9, DISCOUNT_RATE: 50 });
     expect(vox.find((r) => r.PRODUCT_ID === 134)).toMatchObject({ QUANTITY: 2, PRICE: 6.5 });
-    expect(vox.find((r) => r.PRODUCT_ID === 420)).toMatchObject({ PRICE: 50 }); // instalação remota só no card Neo Vox
-    expect(phone.find((r) => r.PRODUCT_ID === 420)).toBeUndefined();
+    expect(vox.find((r) => r.PRODUCT_ID === 420)).toBeUndefined(); // instalação não é mais cobrada
+    expect(vox.find((r) => r.PRODUCT_ID === 890)).toMatchObject({ QUANTITY: 30, PRICE: 25 }); // ativação Neo Vox
+    expect(phone.find((r) => r.PRODUCT_NAME === 'Ativação de Ramais Neo Phone')).toMatchObject({ QUANTITY: 3, PRICE: 50 });
     expect(phone.find((r) => r.PRODUCT_ID === 752)).toMatchObject({ QUANTITY: 2, PRICE: 19.97 }); // Essentials 24m
     expect(phone.find((r) => r.PRODUCT_NAME.includes('Basic'))).toMatchObject({ PRODUCT_ID: 0, PRICE: 27.97 }); // sem produto no Bitrix
     expect(vox.find((r) => r.PRODUCT_ID === 130)).toMatchObject({ QUANTITY: 1, PRICE: 9.5 });
     expect(port).toHaveLength(1);
     expect(port[0]).toMatchObject({ PRODUCT_ID: 130, QUANTITY: 1, PRICE: 9.5 });
-    expect(deals[0].OPPORTUNITY).toBe(Math.round((30 * 70.9 + 2 * 6.5 + 9.5 + 50) * 100) / 100);
+    expect(deals[0].OPPORTUNITY).toBe(Math.round((30 * 70.9 + 2 * 6.5 + 9.5 + 750) * 100) / 100);
   });
 });
 
 describe('rotas', () => {
-  function app({ enviar = vi.fn(async ({ pedidoId, aoCriarCard }) => { const c = { id: 1, tipo: 'vox', titulo: 'Neo Vox' }; aoCriarCard(c); return { pedidoId, cards: [c] }; }) } = {}) {
+  function app({ frete, enviar = vi.fn(async ({ pedidoId, aoCriarCard }) => { const c = { id: 1, tipo: 'vox', titulo: 'Neo Vox' }; aoCriarCard(c); return { pedidoId, cards: [c] }; }) } = {}) {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'pedidos-'));
     const catalogStore = createCatalogStore({ filePath: path.join(dir, 'cat.json') });
     catalogStore.save(catalogo, { usuario: 'teste' });
     const userStore = createReportUserStore({ filePath: path.join(dir, 'users.json') });
     const pedidosStore = createPedidosStore({ dir: path.join(dir, 'pedidos') });
     const a = express();
-    a.use('/formulario', createPedidosRouter({ catalogStore, pedidosStore, bitrixClient: { portal: 'x' }, mailer: { send: async () => ({ skipped: true }) }, userStore, enviar }));
+    a.use('/formulario', createPedidosRouter({ catalogStore, pedidosStore, bitrixClient: { portal: 'x' }, mailer: { send: async () => ({ skipped: true }) }, userStore, enviar, ...(frete ? { frete } : {}) }));
     return { a, enviar, catalogStore, userStore, pedidosStore };
   }
   async function entrar(a, usuario, senha) {
@@ -319,6 +398,21 @@ describe('rotas', () => {
     expect(c.status).toBe(200);
     expect(c.body.usuarios.find((u) => u.username === 'maria')).toMatchObject({ role: 'operador', mustChangePassword: true });
     expect((await request(a).delete('/formulario/admin/api/usuarios/admin').set('cookie', cookie)).status).toBe(400); // não remove a si mesmo
+  });
+
+  it('frete: cota pela API e, no envio, o servidor usa o valor da SUA cotação', async () => {
+    const frete = { enabled: true, cotar: vi.fn(async () => [{ servicoId: '1', nome: 'Correios PAC', valor: 35.2, prazo: 7 }]) };
+    const { a, pedidosStore } = app({ frete });
+    expect((await request(a).get('/formulario/api/catalogo')).body.freteDisponivel).toBe(true);
+    const cot = await request(a).post('/formulario/api/frete').send({ cep: '01310100', aparelhos: { 'fanvil-x1sp': 2 } });
+    expect(cot.body.opcoes[0]).toMatchObject({ servicoId: '1', valor: 35.2 });
+    const pedido = pedidoPJ({ produtos: 'vox', fidelidade: 12, vox: { tipoId: 'full', linhas: 3, ddd: '61', adicionais: { quer: false } },
+      aparelhos: { quer: true, itens: { 'fanvil-x1sp': 2 } }, frete: { servicoId: '1', nome: 'adulterado', valor: 0.01 } });
+    const r = await request(a).post('/formulario/api/pedidos').send({ envioId: 'frete-0001', pedido });
+    expect(r.status).toBe(200);
+    expect(pedidosStore.obter(r.body.pedidoId).calculo.frete.valor).toBe(35.2); // não aceita o valor do navegador
+    const sumiu = await request(a).post('/formulario/api/pedidos').send({ envioId: 'frete-0002', pedido: { ...pedido, frete: { servicoId: '99' } } });
+    expect(sumiu.status).toBe(422);
   });
 
   it('com chave de acesso, a API exige o link', async () => {

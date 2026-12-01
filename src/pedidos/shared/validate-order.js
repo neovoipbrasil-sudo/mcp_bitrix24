@@ -1,7 +1,7 @@
 // Validação completa do pedido (isomórfica). O navegador usa antes de mostrar o resumo;
 // o servidor usa de novo antes de gravar no Bitrix24. Retorna [{ campo, mensagem }].
 import { validateValue, onlyDigits } from './validators.js';
-import { calcularPedido } from './pricing.js';
+import { calcularPedido, produtosDe } from './pricing.js';
 
 const pessoa = (prefix, obj, { email = true } = {}) => {
   const out = [
@@ -93,8 +93,13 @@ export function validarPedido(catalogo, pedido, { checarArquivosEnviados = true 
   }
 
   // Seção 4/5/6 — produtos
-  if (!['vox', 'phone', 'ambos'].includes(p.produtos)) erros.push({ campo: 'produtos', mensagem: 'Escolha os produtos.' });
-  const temVox = p.produtos === 'vox' || p.produtos === 'ambos';
+  const prod = produtosDe(p);
+  if (!['vox', 'phone', 'ambos', '', undefined].includes(p.produtos) || (!prod.vox && !prod.phone && !prod.msn)) erros.push({ campo: 'produtos', mensagem: 'Escolha ao menos um produto.' });
+  const temVox = prod.vox;
+  // Frete: com aparelhos, é obrigatório escolher uma opção da cotação (quando a cotação está disponível).
+  if ((prod.vox || prod.phone) && p.aparelhos?.quer && catalogo.freteDisponivel && !p.frete?.servicoId && !p.frete?.pendente) {
+    erros.push({ campo: 'frete', mensagem: 'Calcule o frete dos aparelhos pelo CEP de instalação e escolha uma opção.' });
+  }
   if (temVox) {
     regras.push(['vox.ddd', 'ddd', p.vox?.ddd]);
     if (p.vox?.adicionais?.quer && !(Number(p.vox.adicionais.quantidade) >= 1)) {
