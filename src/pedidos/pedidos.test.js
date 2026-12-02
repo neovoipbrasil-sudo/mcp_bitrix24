@@ -134,15 +134,36 @@ describe('validação do pedido', () => {
 });
 
 describe('mudanças de dezembro', () => {
-  const comAparelhos = (over = {}) => pedidoPJ({ produtos: 'vox', aparelhos: { quer: true, itens: { 'fanvil-x1sp': 3, 'headset-ht301': 2 } }, fidelidade: 12, vox: { tipoId: 'full', linhas: 5, ddd: '61', adicionais: { quer: false } }, ...over });
+  // Aparelhos só com Neo Phone: pedido com linhas + ramais (ramais do pedidoPJ: 2 Essentials + 1 Basic).
+  const comAparelhos = (over = {}) => pedidoPJ({ produtos: 'ambos', aparelhos: { quer: true, itens: { 'fanvil-x1sp': 3, 'headset-ht301': 2 } }, fidelidade: 12, vox: { tipoId: 'full', linhas: 5, ddd: '61', adicionais: { quer: false } }, ...over });
   it('locação de aparelhos pela fidelidade + frete na adesão', () => {
     const c = calcularPedido(catalogo, comAparelhos({ frete: { servicoId: '1', nome: 'Correios PAC', valor: 42.5, prazo: 6 } }));
     expect(c.aparelhos.itens.map((i) => [i.id, i.quantidade, i.precoUnit])).toEqual([['fanvil-x1sp', 3, 28.97], ['headset-ht301', 2, 19.97]]);
     expect(c.aparelhos.mensal).toBe(126.85); // 3 × 28,97 + 2 × 19,97
     expect(c.frete.valor).toBe(42.5);
-    expect(c.adesao).toBe(5 * 25 + 42.5);
+    expect(c.adesao).toBe(5 * 25 + 3 * 50 + 42.5); // ativação linhas + ramais + frete
     // headset só existe em 12 meses: em 24 meses ele some da lista
     expect(aparelhosDisponiveis(catalogo, 24).map((a) => a.id)).not.toContain('headset-ht301');
+  });
+  it('comodato (sem mensalidade) e venda (pagamento único) junto com locação', () => {
+    const p = comAparelhos({ aparelhos: { quer: true, locacao: { 'fanvil-x1sp': 2 }, comodato: { 'grandstream-gxp1610': 4 }, venda: { 'fanvil-x4u-v2': 1, 'khomp-kap204': 1 } } });
+    const c = calcularPedido(catalogo, p);
+    const por = (m) => c.aparelhos.itens.filter((i) => i.modalidade === m).map((i) => [i.id, i.quantidade, i.precoUnit]);
+    expect(por('locacao')).toEqual([['fanvil-x1sp', 2, 28.97]]);
+    expect(por('comodato')).toEqual([['grandstream-gxp1610', 4, 0]]);
+    expect(por('venda').sort()).toEqual([['fanvil-x4u-v2', 1, 728.97], ['khomp-kap204', 1, 1061.98]]);
+    expect(c.aparelhos.mensal).toBe(57.94); // só a locação entra na mensalidade
+    expect(c.aparelhos.venda).toBe(1790.95); // venda entra na adesão
+    expect(c.adesao).toBe(Math.round((5 * 25 + 3 * 50 + 1790.95) * 100) / 100);
+    expect(c.aparelhos.quantidade).toBe(8);
+    // o frete cota todos os aparelhos enviados (2 + 4 + 1 + 1)
+    expect(itensParaFrete(catalogo, p).reduce((a, i) => a + i.quantidade, 0)).toBe(8);
+  });
+  it('sem fidelidade só dá para comprar; sem Neo Phone não há aparelhos', () => {
+    expect(aparelhosDisponiveis(catalogo, null, 'comodato')).toEqual([]);
+    expect(aparelhosDisponiveis(catalogo, null, 'venda').length).toBeGreaterThan(0);
+    const soVox = pedidoPJ({ produtos: 'vox', aparelhos: { quer: true, locacao: { 'fanvil-x1sp': 2 } } });
+    expect(calcularPedido(catalogo, soVox).aparelhos).toBeNull();
   });
   it('com cotação ligada, exige escolher o frete; sem cotação, aceita "a calcular"', () => {
     const p = comAparelhos();
@@ -188,20 +209,22 @@ describe('mudanças de dezembro', () => {
     expect(opcoes.map((o) => [o.nome, o.valor])).toEqual([['Correios PAC', 35.2], ['Correios SEDEX', 60.1]]);
     expect(createFrete({}).enabled).toBe(false);
   });
-  it('Bitrix: aparelhos e frete no card principal; MSN Talk em card próprio', async () => {
+  it('Bitrix: aparelhos e frete no card Neo Phone; MSN Talk em card próprio', async () => {
     const calls = [];
     const client = { portal: 'x', call: vi.fn(async (m, p) => { calls.push([m, p]); if (m.endsWith('.list') || m === 'crm.duplicate.findbycomm') return { result: [] }; return { result: 1 }; }) };
     const cat = { ...catalogo, msnTalk: { ...catalogo.msnTalk, planos: catalogo.msnTalk.planos.map((x, i) => (i === 0 ? { ...x, preco: 399, ativo: true } : x)) } };
     const pedido = comAparelhos({ temMsn: true, msn: { planoId: 'msn-1canal-3u-1gb', adicionais: {} }, frete: { servicoId: '1', nome: 'Correios PAC', valor: 35.2, prazo: 7 } });
     const r = await enviarPedidoAoBitrix({ client, catalogo: cat, pedido, calculo: calcularPedido(cat, pedido), pedidoId: 'PED-6', resumoTexto: '', portalHost: 'x' });
-    expect(r.cards.map((c) => c.tipo)).toEqual(['vox', 'msn']);
+    expect(r.cards.map((c) => c.tipo)).toEqual(['vox', 'phone', 'msn']);
     const deals = calls.filter(([m]) => m === 'crm.deal.add').map(([, p]) => p.fields);
-    expect(deals[1].TYPE_ID).toBe('UC_TYCQ7Q');
-    expect(deals[0][F.aparelhos.quantidade]).toBe('5');
-    expect(deals[0][F.aparelhos.descricao]).toMatch(/Frete: Correios PAC/);
-    const [vox, msn] = calls.filter(([m]) => m === 'crm.deal.productrows.set').map(([, p]) => p.rows);
-    expect(vox.find((x) => x.PRODUCT_ID === 502)).toMatchObject({ QUANTITY: 3, PRICE: 28.97 }); // Fanvil X1SP 12 meses
-    expect(vox.find((x) => x.PRODUCT_ID === 620)).toMatchObject({ QUANTITY: 1, PRICE: 35.2 }); // frete
+    expect(deals[2].TYPE_ID).toBe('UC_TYCQ7Q'); // MSN Talk: card próprio
+    expect(deals[0][F.aparelhos.quantidade]).toBeUndefined(); // nada de aparelho no card Neo Vox
+    expect(deals[1][F.aparelhos.quantidade]).toBe('5');
+    expect(deals[1][F.aparelhos.descricao]).toMatch(/Frete: Correios PAC/);
+    const [vox, phone, msn] = calls.filter(([m]) => m === 'crm.deal.productrows.set').map(([, p]) => p.rows);
+    expect(vox.find((x) => x.PRODUCT_ID === 502 || x.PRODUCT_ID === 620)).toBeUndefined();
+    expect(phone.find((x) => x.PRODUCT_ID === 502)).toMatchObject({ QUANTITY: 3, PRICE: 28.97 }); // Fanvil X1SP 12 meses
+    expect(phone.find((x) => x.PRODUCT_ID === 620)).toMatchObject({ QUANTITY: 1, PRICE: 35.2 }); // frete
     expect(msn.find((x) => x.PRODUCT_ID === 996)).toMatchObject({ PRICE: 399 });
     expect(msn.find((x) => x.PRODUCT_ID === 866)).toMatchObject({ PRICE: 699 }); // implantação
   });
@@ -406,7 +429,7 @@ describe('rotas', () => {
     expect((await request(a).get('/formulario/api/catalogo')).body.freteDisponivel).toBe(true);
     const cot = await request(a).post('/formulario/api/frete').send({ cep: '01310100', aparelhos: { 'fanvil-x1sp': 2 } });
     expect(cot.body.opcoes[0]).toMatchObject({ servicoId: '1', valor: 35.2 });
-    const pedido = pedidoPJ({ produtos: 'vox', fidelidade: 12, vox: { tipoId: 'full', linhas: 3, ddd: '61', adicionais: { quer: false } },
+    const pedido = pedidoPJ({ produtos: 'ambos', fidelidade: 12, vox: { tipoId: 'full', linhas: 3, ddd: '61', adicionais: { quer: false } },
       aparelhos: { quer: true, itens: { 'fanvil-x1sp': 2 } }, frete: { servicoId: '1', nome: 'adulterado', valor: 0.01 } });
     const r = await request(a).post('/formulario/api/pedidos').send({ envioId: 'frete-0001', pedido });
     expect(r.status).toBe(200);

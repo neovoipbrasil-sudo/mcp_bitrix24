@@ -62,9 +62,11 @@ export function montarResumo(pedido, calculo) {
 
   const a = calculo.aparelhos;
   if (a?.itens.length) {
-    add(`Locação de aparelhos (${a.fidelidade} meses)`, [
-      ...a.itens.map((i) => [i.nome, `${i.quantidade} × ${brl(i.precoUnit)}/mês`]),
-      ['Mensal aparelhos', brl(a.mensal)],
+    const desc = (i) => (i.modalidade === 'venda' ? `${i.quantidade} × ${brl(i.precoUnit)} (venda)` : i.modalidade === 'comodato' ? `${i.quantidade} × comodato (sem mensalidade)` : `${i.quantidade} × ${brl(i.precoUnit)}/mês`);
+    add(`Aparelhos${a.fidelidade ? ` (${a.fidelidade} meses)` : ''}`, [
+      ...a.itens.map((i) => [i.nome, desc(i)]),
+      ['Mensal aparelhos (locação)', brl(a.mensal)],
+      a.venda && ['Venda de aparelhos (cobrança única)', brl(a.venda)],
       ['Frete', calculo.frete?.valor != null ? `${calculo.frete.nome} – ${brl(calculo.frete.valor)}${calculo.frete.prazo ? ` (${calculo.frete.prazo} dias úteis)` : ''}` : (pedido.frete?.pendente ? 'A calcular pelo administrativo' : 'A calcular')],
     ]);
   }

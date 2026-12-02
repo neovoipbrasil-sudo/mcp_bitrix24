@@ -622,7 +622,7 @@
     "frete": 620,
     "msnImplantacao": 866
   },
-  "esquema": 2,
+  "esquema": 3,
   "ativacaoPhone": 50,
   "aparelhos": [
     {
@@ -643,7 +643,11 @@
       "altura": 10,
       "largura": 20,
       "comprimento": 25,
-      "ativo": true
+      "ativo": true,
+      "comodato": true,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 274.97,
+      "bitrixProdutoIdVenda": 494
     },
     {
       "id": "fanvil-x1sp",
@@ -663,7 +667,11 @@
       "altura": 10,
       "largura": 20,
       "comprimento": 25,
-      "ativo": true
+      "ativo": true,
+      "comodato": true,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 299.97,
+      "bitrixProdutoIdVenda": 496
     },
     {
       "id": "fanvil-x1sg",
@@ -683,7 +691,11 @@
       "altura": 10,
       "largura": 20,
       "comprimento": 25,
-      "ativo": true
+      "ativo": true,
+      "comodato": true,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 376.97,
+      "bitrixProdutoIdVenda": 498
     },
     {
       "id": "fanvil-x301",
@@ -703,7 +715,11 @@
       "altura": 10,
       "largura": 20,
       "comprimento": 25,
-      "ativo": true
+      "ativo": true,
+      "comodato": true,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 274.97,
+      "bitrixProdutoIdVenda": 600
     },
     {
       "id": "fanvil-x303p",
@@ -723,7 +739,11 @@
       "altura": 10,
       "largura": 20,
       "comprimento": 25,
-      "ativo": true
+      "ativo": true,
+      "comodato": true,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 314.97,
+      "bitrixProdutoIdVenda": 602
     },
     {
       "id": "grandstream-gxp1610",
@@ -743,7 +763,11 @@
       "altura": 10,
       "largura": 20,
       "comprimento": 25,
-      "ativo": true
+      "ativo": true,
+      "comodato": true,
+      "bitrixProdutoIdComodato": 922,
+      "precoVenda": 345.97,
+      "bitrixProdutoIdVenda": 568
     },
     {
       "id": "grandstream-grp2602g",
@@ -763,7 +787,11 @@
       "altura": 10,
       "largura": 20,
       "comprimento": 25,
-      "ativo": true
+      "ativo": true,
+      "comodato": true,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": null,
+      "bitrixProdutoIdVenda": null
     },
     {
       "id": "grandstream-ht812br",
@@ -783,7 +811,11 @@
       "altura": 8,
       "largura": 15,
       "comprimento": 20,
-      "ativo": true
+      "ativo": true,
+      "comodato": true,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 693,
+      "bitrixProdutoIdVenda": 756
     },
     {
       "id": "khomp-kap204",
@@ -803,7 +835,11 @@
       "altura": 8,
       "largura": 15,
       "comprimento": 20,
-      "ativo": true
+      "ativo": true,
+      "comodato": true,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 1061.98,
+      "bitrixProdutoIdVenda": 644
     },
     {
       "id": "headset-ht301",
@@ -819,6 +855,226 @@
         "24": null,
         "36": null
       },
+      "peso": 0.4,
+      "altura": 8,
+      "largura": 18,
+      "comprimento": 20,
+      "ativo": true,
+      "comodato": true,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": null,
+      "bitrixProdutoIdVenda": 530
+    },
+    {
+      "id": "fanvil-x303g",
+      "nome": "Fanvil X303G (Giga, PoE, com fonte)",
+      "categoria": "Telefone IP",
+      "precos": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "bitrixProdutoIds": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "comodato": false,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 389.97,
+      "bitrixProdutoIdVenda": 1024,
+      "peso": 1,
+      "altura": 10,
+      "largura": 20,
+      "comprimento": 25,
+      "ativo": true
+    },
+    {
+      "id": "fanvil-x4u-v2",
+      "nome": "Fanvil X4U V2 (Giga, PoE, com fonte)",
+      "categoria": "Telefone IP",
+      "precos": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "bitrixProdutoIds": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "comodato": false,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 728.97,
+      "bitrixProdutoIdVenda": 518,
+      "peso": 1,
+      "altura": 10,
+      "largura": 20,
+      "comprimento": 25,
+      "ativo": true
+    },
+    {
+      "id": "fanvil-x7c-v2",
+      "nome": "Fanvil X7C V2 (Giga, PoE, com fonte)",
+      "categoria": "Telefone IP",
+      "precos": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "bitrixProdutoIds": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "comodato": false,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 1307.97,
+      "bitrixProdutoIdVenda": 520,
+      "peso": 1,
+      "altura": 10,
+      "largura": 20,
+      "comprimento": 25,
+      "ativo": true
+    },
+    {
+      "id": "fanvil-x7-v2",
+      "nome": "Fanvil X7 V2 (Giga, PoE, com fonte)",
+      "categoria": "Telefone IP",
+      "precos": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "bitrixProdutoIds": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "comodato": false,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 1674.97,
+      "bitrixProdutoIdVenda": 524,
+      "peso": 1,
+      "altura": 10,
+      "largura": 20,
+      "comprimento": 25,
+      "ativo": true
+    },
+    {
+      "id": "fanvil-x210-v2",
+      "nome": "Fanvil X210 V2 (Giga, PoE, com fonte)",
+      "categoria": "Telefone IP",
+      "precos": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "bitrixProdutoIds": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "comodato": false,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 2287.97,
+      "bitrixProdutoIdVenda": 1004,
+      "peso": 1,
+      "altura": 10,
+      "largura": 20,
+      "comprimento": 25,
+      "ativo": true
+    },
+    {
+      "id": "fanvil-w710d-w610d",
+      "nome": "Fanvil W710D + W610D (base DECT + telefone IP)",
+      "categoria": "Telefone IP sem fio (DECT)",
+      "precos": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "bitrixProdutoIds": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "comodato": false,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 1227.97,
+      "bitrixProdutoIdVenda": 1008,
+      "peso": 1,
+      "altura": 10,
+      "largura": 20,
+      "comprimento": 25,
+      "ativo": true
+    },
+    {
+      "id": "fanvil-w610d",
+      "nome": "Fanvil W610D (monofone DECT para base W710D)",
+      "categoria": "Telefone IP sem fio (DECT)",
+      "precos": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "bitrixProdutoIds": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "comodato": false,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 787.97,
+      "bitrixProdutoIdVenda": 1012,
+      "peso": 1,
+      "altura": 10,
+      "largura": 20,
+      "comprimento": 25,
+      "ativo": true
+    },
+    {
+      "id": "intelbras-ata400",
+      "nome": "Intelbras ATA 400 (adaptador para telefone analógico)",
+      "categoria": "Conversor / ATA",
+      "precos": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "bitrixProdutoIds": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "comodato": false,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 1319.52,
+      "bitrixProdutoIdVenda": 660,
+      "peso": 0.5,
+      "altura": 8,
+      "largura": 15,
+      "comprimento": 20,
+      "ativo": true
+    },
+    {
+      "id": "headset-zox-dh60",
+      "nome": "Headset Zox DH60 USB",
+      "categoria": "Headset",
+      "precos": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "bitrixProdutoIds": {
+        "12": null,
+        "24": null,
+        "36": null
+      },
+      "comodato": false,
+      "bitrixProdutoIdComodato": null,
+      "precoVenda": 239.97,
+      "bitrixProdutoIdVenda": 532,
       "peso": 0.4,
       "altura": 8,
       "largura": 18,

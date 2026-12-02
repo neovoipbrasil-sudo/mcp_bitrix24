@@ -29,7 +29,7 @@ function novoPedido() {
     temMsn: false,
     sel: { vox: false, phone: false, msn: false },
     fidelidade: '',
-    aparelhos: { quer: null, itens: {} },
+    aparelhos: { quer: null, locacao: {}, comodato: {}, venda: {} },
     frete: null,
     msn: { planoId: '', adicionais: {} },
     vox: { tipoId: '', linhas: '', planoPreId: '', ddd: '', adicionais: { quer: null, quantidade: '' } },
@@ -177,7 +177,13 @@ const botaoCopiar = (acao, texto) => `<button type="button" class="mini" data-ac
 const temVox = () => ['vox', 'ambos'].includes(state.pedido.produtos);
 const temPhone = () => ['phone', 'ambos'].includes(state.pedido.produtos);
 const temMsn = () => !!state.pedido.temMsn;
-const temAparelhos = () => temVox() || temPhone();
+// Aparelhos (comprar, locar ou comodato) só aparecem com Neo Phone.
+const temAparelhos = () => temPhone();
+const qtdsAparelhos = () => {
+  const ap = state.pedido.aparelhos || {};
+  return { locacao: ap.locacao || ap.itens || {}, comodato: ap.comodato || {}, venda: ap.venda || {} };
+};
+const temItensAparelhos = () => Object.values(qtdsAparelhos()).some((g) => Object.values(g).some((q) => Number(q) > 0));
 const planosMsnAtivos = () => (catalogo.msnTalk?.planos || []).filter((p) => p.ativo);
 
 const ETAPAS = [
@@ -432,22 +438,23 @@ function etapaPhone() {
 function etapaAparelhos() {
   const p = state.pedido;
   const fid = p.fidelidade === 'sem' ? null : Number(p.fidelidade);
-  let lista = '';
-  if (p.aparelhos.quer) {
-    if (!fid) lista = aviso('alerta', 'A locação de aparelhos precisa de fidelidade (12, 24 ou 36 meses). Volte em Produtos e escolha a fidelidade.');
-    else {
-      const disp = aparelhosDisponiveis(catalogo, fid);
-      lista = disp.length ? `<div class="rolavel"><table class="tab"><thead><tr><th>Aparelho</th><th class="num">Locação ${fid} meses</th><th>Quantidade</th></tr></thead><tbody>
-        ${disp.map((a) => `<tr><td>${esc(a.nome)}<br><span class="ajuda">${esc(a.categoria || '')}</span></td><td class="num">${brl(a.precos[String(fid)])}/mês</td>
-          <td style="max-width:120px">${campo({ path: `aparelhos.itens.${a.id}`, label: '', tipo: 'int' })}</td></tr>`).join('')}</tbody></table></div>`
-        : aviso('alerta', `Não há aparelho para locação em ${fid} meses no catálogo.`);
-    }
-  }
-  return `<h2 class="titulo">Locação de aparelhos</h2>
-  <p class="sub">Telefones IP, conversores (ATA) e headsets em locação pelo prazo da fidelidade. O frete é calculado na etapa Conclusão, pelo CEP de instalação.</p>
-  ${opcoes({ path: 'aparelhos.quer', label: 'O cliente vai locar aparelhos?', itens: [{ valor: 'true', texto: 'Sim' }, { valor: 'false', texto: 'Não' }], tipoValor: 'bool' })}
+  const tabela = (modalidade, titulo, preco, vazio) => {
+    const disp = aparelhosDisponiveis(catalogo, fid, modalidade);
+    if (!disp.length) return `<h3>${titulo}</h3>${aviso('info', vazio)}`;
+    return `<h3>${titulo}</h3><div class="rolavel"><table class="tab"><thead><tr><th>Aparelho</th><th class="num">Valor</th><th>Quantidade</th></tr></thead><tbody>
+      ${disp.map((a) => `<tr><td>${esc(a.nome)}<br><span class="ajuda">${esc(a.categoria || '')}</span></td><td class="num">${preco(a)}</td>
+        <td style="max-width:120px">${campo({ path: `aparelhos.${modalidade}.${a.id}`, label: '', tipo: 'int' })}</td></tr>`).join('')}</tbody></table></div>`;
+  };
+  const listas = p.aparelhos.quer ? [
+    tabela('locacao', `Locação${fid ? ` (${fid} meses)` : ''}`, (a) => `${brl(a.precos[String(fid)])}/mês`, fid ? `Não há aparelho para locação em ${fid} meses.` : 'Locação precisa de fidelidade (12, 24 ou 36 meses).'),
+    tabela('comodato', `Comodato${fid ? ` (${fid} meses)` : ''}`, () => 'Sem mensalidade', fid ? 'Não há aparelho liberado para comodato.' : 'Comodato precisa de fidelidade (12, 24 ou 36 meses).'),
+    tabela('venda', 'Venda (pagamento único)', (a) => brl(a.precoVenda), 'Não há aparelho à venda no catálogo.'),
+  ].join('') : '';
+  return `<h2 class="titulo">Aparelhos</h2>
+  <p class="sub">Telefones IP, conversores (ATA) e headsets para o Neo Phone: <b>locação</b> (mensalidade pelo prazo da fidelidade), <b>comodato</b> (sem mensalidade, devolvido no fim do contrato) ou <b>venda</b> (pagamento único na adesão). O frete é calculado na Conclusão, pelo CEP de instalação.</p>
+  ${opcoes({ path: 'aparelhos.quer', label: 'O cliente vai comprar, locar ou receber aparelhos em comodato?', itens: [{ valor: 'true', texto: 'Sim' }, { valor: 'false', texto: 'Não' }], tipoValor: 'bool' })}
   ${erroDe('aparelhos') ? aviso('erro', esc(erroDe('aparelhos'))) : ''}
-  ${lista}`;
+  ${listas}`;
 }
 
 function etapaMsn() {
@@ -463,7 +470,7 @@ function etapaMsn() {
 
 function blocoFrete() {
   const p = state.pedido;
-  const temItens = p.aparelhos?.quer && Object.values(p.aparelhos.itens || {}).some((q) => Number(q) > 0);
+  const temItens = p.aparelhos?.quer && temItensAparelhos();
   if (!temAparelhos() || !temItens) return '';
   if (!catalogo.freteDisponivel) return `<h3>Frete dos aparelhos</h3>${aviso('info', 'A cotação automática de frete ainda não está configurada. O frete será calculado pelo administrativo.')}`;
   const opcoesFrete = state.opcoesFrete || [];
@@ -517,7 +524,8 @@ function pedidoParaEnvio() {
   if (!p.querPortabilidade) p.portabilidades = [];
   if (!['phone', 'ambos'].includes(p.produtos)) delete p.phone;
   if (!p.temMsn) delete p.msn;
-  if (!['vox', 'phone', 'ambos'].includes(p.produtos) || !p.aparelhos?.quer) { p.aparelhos = { quer: false, itens: {} }; p.frete = null; }
+  if (!['phone', 'ambos'].includes(p.produtos) || !p.aparelhos?.quer) { p.aparelhos = { quer: false, locacao: {}, comodato: {}, venda: {} }; p.frete = null; }
+  else if (p.aparelhos.itens) { p.aparelhos.locacao = { ...p.aparelhos.itens, ...(p.aparelhos.locacao || {}) }; delete p.aparelhos.itens; }
   delete p.sel;
   delete p.freteId;
   if (p.vox) p.vox.linhas = onlyDigits(p.vox.linhas) ? Number(onlyDigits(p.vox.linhas)) : '';
@@ -551,11 +559,13 @@ function renderPainel() {
   if (c.vox) linhas.push(['Neo Vox / mês', brl(c.vox.mensal)]);
   if (c.phone) linhas.push(['Neo Phone / mês', brl(c.phone.mensal)]);
   if (c.portabilidade) linhas.push([`Portabilidade (${c.portabilidade.numeros})`, brl(c.portabilidade.total)]);
-  if (c.aparelhos?.mensal) linhas.push(['Aparelhos / mês', brl(c.aparelhos.mensal)]);
+  if (c.aparelhos?.mensal) linhas.push(['Locação de aparelhos / mês', brl(c.aparelhos.mensal)]);
+  if (c.aparelhos?.venda) linhas.push(['Venda de aparelhos', brl(c.aparelhos.venda)]);
   if (c.msn) linhas.push(['MSN Talk / mês', brl(c.msn.mensal)]);
   const ativacao = (c.vox?.ativacao || 0) + (c.phone?.ativacao || 0);
   if (ativacao) linhas.push(['Ativação', brl(ativacao)]);
-  if (c.frete?.valor) linhas.push(['Frete', brl(c.frete.valor)]);
+  // Frete sempre visível quando há aparelho: o valor depois de cotado, ou "a calcular".
+  if (c.aparelhos?.quantidade) linhas.push(['Frete dos aparelhos', c.frete?.valor != null ? brl(c.frete.valor) : 'a calcular']);
   if (c.msn?.implantacao) linhas.push(['Implantação MSN Talk', brl(c.msn.implantacao)]);
   $('#painel').innerHTML = `<h2>Valores do pedido</h2>${linhas.length ? `<dl>${linhas.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}
     <dt class="total">Valor mensal</dt><dd class="total">${brl(c.mensal)}</dd>
@@ -810,7 +820,7 @@ async function calcularFrete() {
   const cep = onlyDigits(p.conclusao.endereco?.cep);
   if (cep.length !== 8) { state.erroFrete = 'Preencha o CEP do endereço de instalação antes de calcular o frete.'; return render(); }
   try {
-    const r = await fetch('/formulario/api/frete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cep, aparelhos: p.aparelhos.itens }) });
+    const r = await fetch('/formulario/api/frete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cep, aparelhos: qtdsAparelhos() }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) state.erroFrete = d.erro || 'Não foi possível calcular o frete.';
     else { state.opcoesFrete = d.opcoes; p.frete = null; p.freteId = ''; }
@@ -832,7 +842,7 @@ function bind() {
     if (tipo === 'ddd') v = onlyDigits(v).slice(0, 2);
     if (v !== el.value) el.value = v;
     set(state.pedido, el.dataset.path, v);
-    if (el.dataset.path.startsWith('aparelhos.itens') || el.dataset.path === 'conclusao.endereco.cep') limparFrete();
+    if (/^aparelhos\.(locacao|comodato|venda|itens)\./.test(el.dataset.path) || el.dataset.path === 'conclusao.endereco.cep') limparFrete();
     renderPainel();
     salvarRascunho();
   });

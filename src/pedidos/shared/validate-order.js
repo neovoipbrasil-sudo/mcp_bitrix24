@@ -97,7 +97,7 @@ export function validarPedido(catalogo, pedido, { checarArquivosEnviados = true 
   if (!['vox', 'phone', 'ambos', '', undefined].includes(p.produtos) || (!prod.vox && !prod.phone && !prod.msn)) erros.push({ campo: 'produtos', mensagem: 'Escolha ao menos um produto.' });
   const temVox = prod.vox;
   // Frete: com aparelhos, é obrigatório escolher uma opção da cotação (quando a cotação está disponível).
-  if ((prod.vox || prod.phone) && p.aparelhos?.quer && catalogo.freteDisponivel && !p.frete?.servicoId && !p.frete?.pendente) {
+  if (prod.phone && p.aparelhos?.quer && catalogo.freteDisponivel && !p.frete?.servicoId && !p.frete?.pendente) {
     erros.push({ campo: 'frete', mensagem: 'Calcule o frete dos aparelhos pelo CEP de instalação e escolha uma opção.' });
   }
   if (temVox) {
