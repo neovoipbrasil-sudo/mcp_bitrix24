@@ -413,7 +413,7 @@ export function linhasProdutos(tipo, { catalogo, calculo, blocos = [], principal
   // Portabilidade: no card próprio (tipo 'portabilidade') ou junto no card Neo Vox (blocos do mesmo estado).
   const qtdPort = blocos.reduce((a, b) => a + contarNumerosPortabilidade(b), 0);
   if (qtdPort) rows.push(linha({ produtoId: pb.portabilidade, nome: 'Portabilidade de Números', quantidade: qtdPort, precoFinal: calculo.portabilidade.precoUnit }));
-  // Aparelhos de locação e frete: só no card principal do pedido (Neo Vox, senão Neo Phone).
+  // Aparelhos (locação, comodato, venda) e frete: só no card Neo Phone.
   if (principal && calculo.aparelhos) {
     const fid = calculo.aparelhos.fidelidade;
     for (const i of calculo.aparelhos.itens) {
@@ -504,15 +504,16 @@ export async function enviarPedidoAoBitrix({ client, catalogo, pedido, calculo, 
     return id;
   };
 
-  // Aparelhos e frete entram uma vez só, no card principal: Neo Vox ou, sem linhas, Neo Phone.
+  // Aparelhos e frete entram no card Neo Phone; MSN Talk tem card próprio.
   const ctx = { catalogo, calculo, pedido };
   const { noCardVox, separados } = agruparPortabilidade(pedido, { temVox: !!calculo.vox });
   if (calculo.vox) {
-    const campos = { ...camposVox(calculo, pedido), ...(noCardVox.length ? camposPortabilidadeGrupo(noCardVox, pedido, calculo) : {}), ...camposAparelhos(calculo) };
-    await addDeal('vox', noCardVox.length ? 'Neo Vox + Portabilidade' : 'Neo Vox', campos, linhasProdutos('vox', { ...ctx, blocos: noCardVox, principal: true }));
+    const campos = { ...camposVox(calculo, pedido), ...(noCardVox.length ? camposPortabilidadeGrupo(noCardVox, pedido, calculo) : {}) };
+    await addDeal('vox', noCardVox.length ? 'Neo Vox + Portabilidade' : 'Neo Vox', campos, linhasProdutos('vox', { ...ctx, blocos: noCardVox }));
   }
   if (calculo.phone) {
-    await addDeal('phone', 'Neo Phone', { ...camposPhone(calculo), ...(calculo.vox ? {} : camposAparelhos(calculo)) }, linhasProdutos('phone', { ...ctx, principal: !calculo.vox }));
+    // Aparelhos (locação, comodato, venda) e o frete ficam sempre no card Neo Phone.
+    await addDeal('phone', 'Neo Phone', { ...camposPhone(calculo), ...camposAparelhos(calculo) }, linhasProdutos('phone', { ...ctx, principal: true }));
   }
   if (calculo.msn) {
     await addDeal('msn', 'MSN Talk', {}, linhasProdutos('msn', ctx));

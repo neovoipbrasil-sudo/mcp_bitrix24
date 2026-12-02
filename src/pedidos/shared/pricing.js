@@ -189,7 +189,8 @@ export function calcularPedido(catalogo, pedido) {
 
   // Locação de aparelhos: mensalidade pelo prazo da fidelidade do contrato; frete cobrado uma vez.
   const ap = pedido.aparelhos || {};
-  if ((temVox || temPhone) && ap.quer) {
+  // Aparelhos (locação, comodato ou venda) só com Neo Phone.
+  if (temPhone && ap.quer) {
     const qtds = quantidadesAparelhos(pedido);
     const itens = [];
     for (const modalidade of Object.keys(MODALIDADES)) {
