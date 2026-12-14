@@ -1,50 +1,58 @@
-/* Identidade visual Neo VoIP, SEM roxo: grafite #373435, cinza #96989A, ciano #00AFEF,
-   azul #0C698B e branco #FFFFFF; fonte Montserrat (Manual da Marca 2022). */
+/* Identidade visual do site neovoip.com.br: azul-marinho #030946, azuis #0067C7 / #0098DA / #33B4F0,
+   fundo claro #F3F6FC; títulos em Sora e textos em Manrope. */
 :root {
-  --grafite: #373435; --grafite-escuro: #2a2829; --cinza: #96989A; --ciano: #00AFEF; --azul: #0C698B; --branco: #FFFFFF;
-  --bg: #f4f5f6; --card: #FFFFFF; --ink: #373435; --ink-2: #5c5a5b; --ink-3: #96989A; --titulo: #373435;
-  --line: #dfe2e4; --accent: #0C698B; --on-accent: #FFFFFF; --accent-2: #e6f7fd; --link: #0C698B; --foco: #00AFEF;
-  --warn: #8a5300; --warn-bg: #fff4e0; --err: #b3261e; --err-bg: #fdecea; --ok: #0C698B; --ok-bg: #e6f7fd;
-  --radius: 12px; --sans: "Montserrat", ui-sans-serif, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --navy-900: #030946; --navy-800: #071358; --navy-700: #0C1E6E;
+  --blue-600: #0067C7; --blue-500: #0098DA; --blue-400: #33B4F0; --blue-300: #7FD1F7;
+  --ciano: #0098DA; --branco: #FFFFFF;
+  --bg: #F3F6FC; --card: #FFFFFF; --ink: #4A5468; --ink-2: #4A5468; --ink-3: #6E7891; --titulo: #030946;
+  --line: rgba(3,9,70,.12); --accent: #0067C7; --on-accent: #FFFFFF; --accent-2: #E6F2FC; --link: #0067C7; --foco: #0098DA;
+  --grad: linear-gradient(135deg, #0098DA, #0067C7);
+  --warn: #8a5300; --warn-bg: #fff4e0; --err: #b3261e; --err-bg: #fdecea; --ok: #0067C7; --ok-bg: #E6F2FC;
+  --shadow: 0 20px 40px -28px rgba(3,9,70,.45);
+  --radius: 16px; --sans: "Manrope", ui-sans-serif, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --display: "Sora", "Manrope", ui-sans-serif, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1d1c1d; --card: #2a2829; --ink: #f1f1f1; --ink-2: #c7c8c9; --ink-3: #96989A; --titulo: #FFFFFF;
-    --line: #403e3f; --accent: #00AFEF; --on-accent: #1d1c1d; --accent-2: #12323f; --link: #4fc8f5; --foco: #00AFEF;
-    --warn: #f0b35a; --warn-bg: #2d2412; --err: #f08a80; --err-bg: #331a18; --ok: #4fc8f5; --ok-bg: #12323f;
+    --bg: #030946; --card: #071358; --ink: #EAF1FF; --ink-2: rgba(234,241,255,.82); --ink-3: rgba(234,241,255,.6); --titulo: #FFFFFF;
+    --line: rgba(234,241,255,.16); --accent: #33B4F0; --on-accent: #030946; --accent-2: #0C1E6E; --link: #7FD1F7; --foco: #33B4F0;
+    --warn: #f0b35a; --warn-bg: #2d2412; --err: #f08a80; --err-bg: #331a18; --ok: #7FD1F7; --ok-bg: #0C1E6E;
+    --shadow: 0 24px 44px -22px rgba(0,0,0,.85);
   }
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 500 15px/1.55 var(--sans); }
 a { color: var(--link); }
+h1, h2, h3, h4 { font-family: var(--display); }
 
-/* Cabeçalho com o logo sobre fundo grafite (versão branca + ciano do manual) */
-.topo { background: linear-gradient(110deg, var(--grafite-escuro) 0%, var(--grafite) 100%); color: #fff; border-bottom: 3px solid var(--ciano); }
-.topo-in { max-width: 1120px; margin: 0 auto; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
-.logo { display: flex; align-items: center; gap: 12px; text-decoration: none; color: #fff; }
-.logo img { height: 34px; width: auto; display: block; }
-.logo-texto { display: flex; flex-direction: column; line-height: 1; }
-.logo-nome { font-weight: 800; font-size: 21px; letter-spacing: .2em; }
-.logo-nome b { color: var(--ciano); font-weight: 800; }
-.logo-sub { font-weight: 600; font-size: 8.5px; letter-spacing: .32em; color: var(--cinza); margin-top: 5px; }
-.topo h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .04em; color: var(--branco); }
+/* Cabeçalho igual ao do site: faixa branca com o logo colorido (no modo escuro, marinho com o logo branco) */
+.topo { background: rgba(255,255,255,.96); color: var(--titulo); border-bottom: 1px solid var(--line); box-shadow: 0 8px 20px -14px rgba(3,9,70,.45); }
+.topo::before { content: ""; display: block; height: 4px; background: var(--grad); }
+.topo-in { max-width: 1120px; margin: 0 auto; padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+.logo { display: flex; align-items: center; text-decoration: none; }
+.logo img { height: 30px; width: auto; display: block; }
+.topo h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .01em; color: var(--titulo); }
+@media (prefers-color-scheme: dark) {
+  .topo { background: var(--navy-800); border-bottom-color: var(--line); }
+}
+@media (max-width: 480px) { .logo img { height: 24px; } }
 .marca { display: none; }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 16px 16px 64px; }
 
 .passos { list-style: none; display: flex; gap: 6px; padding: 0; margin: 0 0 16px; overflow-x: auto; scrollbar-width: none; }
 .passos li { flex: 0 0 auto; font-size: 12px; padding: 6px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); color: var(--ink-3); white-space: nowrap; }
-.passos li.atual { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+.passos li.atual { background: var(--grad); border-color: transparent; color: #fff; font-weight: 700; box-shadow: 0 10px 20px -12px rgba(0,103,199,.85); }
 .passos li.feito { color: var(--accent); border-color: var(--accent); }
 
 .grade { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 @media (max-width: 900px) { .grade { grid-template-columns: 1fr; } .painel { order: -1; } }
 
-form, .painel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
-form { padding: 20px; }
+form, .painel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+form { padding: 24px; }
 .painel { padding: 16px; position: sticky; top: 12px; }
 @media (max-width: 900px) { .painel { position: static; } }
-.painel { border-top: 4px solid var(--ciano); }
+.painel { border-top: 4px solid var(--blue-500); }
 .painel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--titulo); margin: 0 0 10px; font-weight: 800; }
 .painel dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 14px; }
 .painel dt { color: var(--ink-2); }
@@ -52,7 +60,7 @@ form { padding: 20px; }
 .painel .total { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; font-weight: 800; color: var(--titulo); }
 .painel .vazio { color: var(--ink-3); font-size: 14px; margin: 0; }
 
-h2.titulo { font-size: 21px; font-weight: 800; color: var(--titulo); margin: 0 0 4px; letter-spacing: -.01em; }
+h2.titulo { font-size: 22px; font-weight: 700; color: var(--titulo); margin: 0 0 4px; letter-spacing: -.01em; }
 .sub { color: var(--ink-2); margin: 0 0 18px; }
 h3 { font-size: 15px; font-weight: 700; color: var(--titulo); margin: 22px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 h3:first-of-type { border-top: 0; padding-top: 0; }
@@ -81,8 +89,8 @@ input[readonly] { color: var(--ink-2); background: transparent; }
 .opcoes label:has(input:checked) { border-color: var(--accent); background: var(--accent-2); font-weight: 600; }
 .grupo.erro .opcoes label { border-color: var(--err); }
 
-button { font: inherit; font-weight: 700; border-radius: 8px; padding: 10px 16px; cursor: pointer; border: 1px solid transparent; }
-.pri { background: var(--accent); color: var(--on-accent); }
+button { font: inherit; font-weight: 700; border-radius: 10px; padding: 10px 16px; cursor: pointer; border: 1px solid transparent; }
+.pri { background: var(--grad); color: #fff; box-shadow: 0 14px 26px -14px rgba(0,103,199,.85); }
 .pri:hover { filter: brightness(1.12); }
 .pri:disabled { opacity: .6; cursor: wait; }
 .sec { background: transparent; color: var(--ink); border-color: var(--line); }
