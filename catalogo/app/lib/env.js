@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(here, '..', '..', '..');
-export const DATA_DIR = path.resolve(here, '..', '..', 'data');
+export const DATA_DIR = path.resolve(process.env.CATALOGO_DATA_DIR || path.join(here, '..', '..', 'data'));
 
 export function loadEnv() {
   const file = path.join(REPO_ROOT, '.env');

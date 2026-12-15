@@ -1,0 +1,12 @@
+# Editor do catálogo do Bitrix24 com IA. No Easypanel: Build = Dockerfile, arquivo "Dockerfile.catalogo",
+# porta 3000, volume persistente em /app/dados. Passo a passo em catalogo/docs/easypanel.md.
+FROM node:22-slim
+WORKDIR /app
+ENV NODE_ENV=production CATALOGO_HOST=0.0.0.0 CATALOGO_PORT=3000 CATALOGO_DATA_DIR=/app/dados
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY src/bitrix24 ./src/bitrix24
+COPY src/utils ./src/utils
+COPY catalogo/app ./catalogo/app
+EXPOSE 3000
+CMD ["node", "catalogo/app/server.js"]
