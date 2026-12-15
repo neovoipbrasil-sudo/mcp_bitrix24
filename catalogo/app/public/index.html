@@ -13,8 +13,10 @@
       <span id="lido" class="sutil">carregando…</span>
     </div>
     <div class="acoes-topo">
-      <button id="btn-planilha" class="secundario" title="Lê catalogo/data/precos-pendentes.csv (coluna preco_novo)">Importar planilha de preços</button>
+      <button id="btn-planilha" class="secundario" title="CSV separado por ; com as colunas id e preco_novo">Importar planilha de preços</button>
+      <input id="arq-planilha" type="file" accept=".csv,text/csv" hidden>
       <button id="btn-recarregar" class="secundario">Recarregar do Bitrix24</button>
+      <form id="form-sair" method="post" action="/sair" hidden><button class="secundario">Sair</button></form>
     </div>
   </header>
 

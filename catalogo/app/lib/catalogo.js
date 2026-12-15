@@ -236,6 +236,21 @@ function descendentes(id) {
   return out;
 }
 
+/** Traz de volta as propostas já aplicadas, para o Desfazer continuar valendo depois de reiniciar. */
+export function carregarHistorico(limite = 50) {
+  if (!fs.existsSync(HIST_DIR)) return;
+  for (const nome of fs.readdirSync(HIST_DIR).filter(n => n.endsWith('.json')).sort().slice(-limite)) {
+    try {
+      const p = JSON.parse(fs.readFileSync(path.join(HIST_DIR, nome), 'utf8'));
+      propostas.delete(p.id); // mantém a ordem cronológica se o ID se repetir
+      propostas.set(p.id, p);
+      seq = Math.max(seq, Number(String(p.id).slice(1)) || 0);
+    } catch (err) {
+      console.error(`Histórico ignorado (${nome}): ${err.message}`);
+    }
+  }
+}
+
 export const listarPropostas = () => [...propostas.values()].reverse();
 export const getProposta = id => propostas.get(id);
 
@@ -350,13 +365,13 @@ export function propostaDesfazer(id) {
   return criarProposta({ resumo: `Desfazer ${prop.id}: ${prop.resumo}`, origem: 'desfazer', alteracoes: alt });
 }
 
-/** Lê catalogo/data/precos-pendentes.csv (coluna preco_novo preenchida) e monta uma proposta de preços. */
-export function propostaPlanilhaPrecos() {
-  const file = path.join(DATA_DIR, 'precos-pendentes.csv');
-  if (!fs.existsSync(file)) throw new Error('Planilha catalogo/data/precos-pendentes.csv não encontrada');
-  const linhas = fs.readFileSync(file, 'utf8').replace(/^﻿/, '').split(/\r?\n/).filter(Boolean);
+/** Monta uma proposta com os preços de um CSV separado por ";" (colunas id e preco_novo). */
+export function propostaPlanilhaPrecos(csv) {
+  const linhas = String(csv ?? '').replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
+  if (!linhas.length) throw new Error('A planilha está vazia');
   const cab = linhas.shift().split(';').map(s => s.replace(/"/g, '').trim());
   const iId = cab.indexOf('id'); const iP = cab.indexOf('preco_novo');
+  if (iId < 0 || iP < 0) throw new Error('A planilha precisa ser CSV separado por ";" com as colunas id e preco_novo');
   const alt = [];
   for (const l of linhas) {
     const cols = l.split(';').map(s => s.replace(/"/g, '').trim());
@@ -365,7 +380,7 @@ export function propostaPlanilhaPrecos() {
     alt.push({ tipo: 'item.preco', id: Number(cols[iId]), preco });
   }
   if (!alt.length) throw new Error('Nenhum preço preenchido na coluna preco_novo da planilha');
-  return criarProposta({ resumo: `Preços da planilha precos-pendentes.csv (${alt.length})`, origem: 'planilha', alteracoes: alt });
+  return criarProposta({ resumo: `Preços da planilha (${alt.length})`, origem: 'planilha', alteracoes: alt });
 }
 
 /** Busca usada pelo agente e pela interface. */

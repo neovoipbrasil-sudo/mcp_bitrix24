@@ -12,6 +12,7 @@ const st = { cat: null, pasta: null, busca: '', semPreco: false, inativos: false
 
 async function api(url, body) {
   const r = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.reload(); throw new Error('Sessão expirada. Entre de novo.'); }
   const j = await r.json().catch(() => ({ erro: `HTTP ${r.status}` }));
   if (!r.ok) throw new Error(j.erro || `HTTP ${r.status}`);
   return j;
@@ -121,8 +122,11 @@ $('#rascunho-revisar').addEventListener('click', async () => {
   } catch (e) { aviso(e.message, true); }
 });
 $('#btn-recarregar').addEventListener('click', () => carregar(true));
-$('#btn-planilha').addEventListener('click', async () => {
-  try { const p = await api('/api/propostas/planilha-precos', {}); await carregarPropostas(); abrirAba('propostas'); aviso(`Proposta ${p.id}: ${p.alteracoes.length} preços da planilha`); }
+$('#btn-planilha').addEventListener('click', () => $('#arq-planilha').click());
+$('#arq-planilha').addEventListener('change', async e => {
+  const arq = e.target.files[0]; if (!arq) return;
+  const csv = await arq.text(); e.target.value = '';
+  try { const p = await api('/api/propostas/planilha-precos', { csv }); await carregarPropostas(); abrirAba('propostas'); aviso(`Proposta ${p.id}: ${p.alteracoes.length} preços da planilha`); }
   catch (e) { aviso(e.message, true); }
 });
 
@@ -217,4 +221,5 @@ function abrirAba(nome) {
 }
 for (const b of document.querySelectorAll('.aba')) b.addEventListener('click', () => abrirAba(b.dataset.aba));
 
+api('/api/sessao').then(s => { $('#form-sair').hidden = !s.login; }).catch(() => {});
 carregar(); carregarPropostas();
