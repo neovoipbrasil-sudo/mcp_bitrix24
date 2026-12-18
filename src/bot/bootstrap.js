@@ -16,6 +16,7 @@ import { createPendingStore } from '../msntalk/pending-store.js';
 import { createAdditionalContactsIndex } from '../msntalk/additional-contacts-index.js';
 import { refreshAdditionalContacts } from '../msntalk/refresh-additional-contacts.js';
 import { reconcilePending } from '../msntalk/reconcile-pending.js';
+import { mergeDuplicateLeads } from '../msntalk/merge-duplicate-leads.js';
 import { createReportUserStore } from '../reports/report-users.js';
 import { createReportsPanel } from '../reports/reports-panel.js';
 import { createPedidosRouter } from '../pedidos/router.js';
@@ -115,6 +116,42 @@ async function runReconcilePending() {
 }
 runReconcilePending();
 setInterval(runReconcilePending, RECONCILE_PENDING_INTERVAL_MS);
+
+// Mescla leads duplicados criados pela integração de tráfego pago (Bravo Ads)
+// com o lead aberto mais antigo do mesmo telefone/e-mail — cobre o sentido que
+// a mesclagem do MSN Talk não pega (card do Bravo chegando DEPOIS do lead que
+// o MSN Talk já criou). Desligado se LEAD_MERGE_CREATED_BY_IDS não estiver
+// definido; em simulação (só registra no audit log) a menos que
+// LEAD_MERGE_MODE=apply.
+const leadMergeCreatedByIds = (process.env.LEAD_MERGE_CREATED_BY_IDS ?? '')
+  .split(',').map((id) => id.trim()).filter(Boolean);
+if (leadMergeCreatedByIds.length > 0) {
+  const leadMergeClient = new Bitrix24Client(resolveWebhook(), { minDelay: 1000 });
+  const leadMergeDryRun = process.env.LEAD_MERGE_MODE !== 'apply';
+  const leadMergeSkipKeys = new Set();
+  const LEAD_MERGE_INTERVAL_MS = 15 * 60 * 1000;
+  let leadMergeInFlight = false;
+  const runLeadMerge = async () => {
+    if (leadMergeInFlight) return;
+    leadMergeInFlight = true;
+    try {
+      await mergeDuplicateLeads({
+        client: leadMergeClient,
+        auditLog,
+        createdByIds: leadMergeCreatedByIds,
+        dryRun: leadMergeDryRun,
+        skipKeys: leadMergeSkipKeys,
+      });
+    } catch (err) {
+      console.error('msntalk: mergeDuplicateLeads failed', err);
+    } finally {
+      leadMergeInFlight = false;
+    }
+  };
+  console.log(`msntalk: merge de leads duplicados ativo (${leadMergeDryRun ? 'simulação' : 'aplicando'})`);
+  runLeadMerge();
+  setInterval(runLeadMerge, LEAD_MERGE_INTERVAL_MS);
+}
 
 const app = createApp({
   botConfig,
