@@ -1,6 +1,7 @@
 import { Bitrix24Client } from '../bitrix24/client.js';
 import { refreshAdditionalContacts } from './refresh-additional-contacts.js';
 import { reconcilePending } from './reconcile-pending.js';
+import { mergeDuplicateLeads, leadMergeConfigFromEnv } from './merge-duplicate-leads.js';
 import { describeError } from '../utils/describe-error.js';
 
 // Rotinas periódicas da integração MSN Talk (refresh do índice de contatos
@@ -77,4 +78,32 @@ export function startMsnTalkBackgroundJobs({
   }
   runReconcilePending();
   setInterval(runReconcilePending, RECONCILE_PENDING_INTERVAL_MS);
+
+  // Mescla leads duplicados criados pela integração de tráfego pago (Bravo
+  // Ads) com o lead aberto mais antigo do mesmo telefone/e-mail — cobre o
+  // sentido que a mesclagem do MSN Talk não pega (card do Bravo chegando
+  // DEPOIS do lead que o MSN Talk já criou). Desligado sem
+  // LEAD_MERGE_CREATED_BY_IDS; em simulação (só audit log) até
+  // LEAD_MERGE_MODE=apply.
+  const leadMergeConfig = leadMergeConfigFromEnv(process.env);
+  if (leadMergeConfig) {
+    const leadMergeClient = new Bitrix24Client(webhookUrl, { minDelay: 1000 });
+    const leadMergeSkipKeys = new Set();
+    const LEAD_MERGE_INTERVAL_MS = 15 * 60 * 1000;
+    let leadMergeInFlight = false;
+    async function runLeadMerge() {
+      if (leadMergeInFlight) return;
+      leadMergeInFlight = true;
+      try {
+        await mergeDuplicateLeads({ client: leadMergeClient, auditLog, skipKeys: leadMergeSkipKeys, ...leadMergeConfig });
+      } catch (err) {
+        console.error(`msntalk: mergeDuplicateLeads falhou (tenta de novo no próximo ciclo): ${describeError(err)}`);
+      } finally {
+        leadMergeInFlight = false;
+      }
+    }
+    console.log(`msntalk: merge de leads duplicados ativo (${leadMergeConfig.dryRun ? 'simulação' : 'aplicando'}, criados por ${leadMergeConfig.createdByIds.join(',')})`);
+    runLeadMerge();
+    setInterval(runLeadMerge, LEAD_MERGE_INTERVAL_MS);
+  }
 }
