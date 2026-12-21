@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, appendFileSync } from 'fs';
 import path from 'path';
+import { documentoRepetido } from './identificacao.js';
 
 const DEFAULT_PATH = new URL('./catalogo-padrao.json', import.meta.url);
 
@@ -33,9 +34,9 @@ export function createCatalogStore({ filePath, now = () => new Date() }) {
   return {
     get: load,
 
-    // Visão pública (o que o navegador do vendedor recebe): sem a chave de acesso.
+    // Visão pública (qualquer um com o endereço recebe): sem a chave de acesso e sem dados de pessoas.
     getPublic() {
-      const c = load();
+      const { vendedores, revendas, precosEspeciais, atualizadoPor, ...c } = load();
       return { ...c, regras: { ...c.regras, chaveAcesso: undefined } };
     },
 
@@ -114,5 +115,7 @@ export function validarCatalogo(c) {
     if (!v.id || !v.nome) return 'Todo vendedor/revenda precisa de código e nome.';
     if (!Number.isInteger(Number(v.bitrixUserId)) || Number(v.bitrixUserId) <= 0) return `ID do Bitrix inválido para ${v.nome}.`;
   }
+  const repetido = documentoRepetido(c);
+  if (repetido) return `${repetido[0]} e ${repetido[1]} estão com o mesmo CPF/CNPJ.`;
   return null;
 }

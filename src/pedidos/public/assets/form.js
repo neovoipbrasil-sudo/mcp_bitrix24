@@ -1,4 +1,4 @@
-import { mask, onlyDigits, UFS, validateValue, isValidCNPJ, isValidCPF } from '/formulario/shared/validators.js';
+import { mask, onlyDigits, UFS, validateValue, isValidCNPJ, isValidCPF, isValidCpfCnpj } from '/formulario/shared/validators.js';
 import { calcularPedido, tiposVoxDisponiveis, resolverPlanoVox, brl, contarNumerosPortabilidade, aparelhosDisponiveis } from '/formulario/shared/pricing.js';
 import { validarPedido, ARQ_MAX_BYTES } from '/formulario/shared/validate-order.js';
 import { montarResumo } from '/formulario/shared/summary.js';
@@ -13,9 +13,11 @@ const avisos = {}; // mensagens contextuais por chave (ex.: busca de CNPJ)
 
 function pessoaVazia() { return { nome: '', celular: '', email: '' }; }
 function enderecoVazio() { return { cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' }; }
+// Só o documento é digitado; tipo e nome vêm do servidor depois da identificação.
+function origemVazia(documento = '') { return { documento, tipo: '', nome: '', cnpj: '' }; }
 function novoPedido() {
   return {
-    origem: { tipo: '', id: '', cnpj: '', nome: '', email: '', celular: '' },
+    origem: origemVazia(),
     tipoPedido: '',
     cliente: {
       tipo: '',
@@ -63,6 +65,7 @@ function salvarRascunho() {
   try {
     const copia = JSON.parse(JSON.stringify(state.pedido));
     copia.arquivos = { documentos: [] };
+    copia.origem = origemVazia(copia.origem.documento);
     copia.portabilidades.forEach((b) => { b.fatura = []; });
     localStorage.setItem(RASCUNHO, JSON.stringify({ pedido: copia, etapa: state.etapa }));
   } catch { /* armazenamento indisponível */ }
@@ -73,6 +76,7 @@ function carregarRascunho() {
     if (r?.pedido) {
       state.pedido = { ...novoPedido(), ...r.pedido };
       const p = state.pedido;
+      p.origem = origemVazia(p.origem?.documento); // identifica de novo ao abrir
       if (!r.pedido.sel) p.sel = { vox: ['vox', 'ambos'].includes(p.produtos), phone: ['phone', 'ambos'].includes(p.produtos), msn: !!p.temMsn };
       state.etapa = Number(r.etapa) || 0;
       return true;
@@ -83,15 +87,15 @@ function carregarRascunho() {
 function limparRascunho() { try { localStorage.removeItem(RASCUNHO); } catch { /* ignora */ } }
 
 // ------------------------------------------------------------------ componentes
-const TIPO_MASCARA = { cpf: mask.cpf, cnpj: mask.cnpj, phone: mask.phone, phonePort: mask.phonePort, cep: mask.cep, date: mask.date, birth: mask.date };
-const PLACEHOLDER = { cpf: '000.000.000-00', cnpj: '00.000.000/0000-00', phone: '+55 (61) 9 9999-9999', phonePort: '+55 (61) 3333-4444', cep: '00000-000', date: 'DD/MM/AAAA', birth: 'DD/MM/AAAA', ddd: '61', email: 'nome@empresa.com.br' };
+const TIPO_MASCARA = { cpf: mask.cpf, cnpj: mask.cnpj, cpfCnpj: mask.cpfCnpj, phone: mask.phone, phonePort: mask.phonePort, cep: mask.cep, date: mask.date, birth: mask.date };
+const PLACEHOLDER = { cpf: '000.000.000-00', cnpj: '00.000.000/0000-00', cpfCnpj: 'Só números', phone: '+55 (61) 9 9999-9999', phonePort: '+55 (61) 3333-4444', cep: '00000-000', date: 'DD/MM/AAAA', birth: 'DD/MM/AAAA', ddd: '61', email: 'nome@empresa.com.br' };
 
 function erroDe(path) { return state.erros[path]; }
 
 function campo({ path, label, tipo = 'text', opcional = false, ajuda = '', readonly = false, extra = '', inputmode = '' }) {
   const v = get(state.pedido, path) ?? '';
   const err = erroDe(path);
-  const im = inputmode || ({ cpf: 'numeric', cnpj: 'numeric', phone: 'tel', phonePort: 'tel', cep: 'numeric', date: 'numeric', birth: 'numeric', ddd: 'numeric', int: 'numeric', email: 'email' }[tipo] || 'text');
+  const im = inputmode || ({ cpf: 'numeric', cnpj: 'numeric', cpfCnpj: 'numeric', phone: 'tel', phonePort: 'tel', cep: 'numeric', date: 'numeric', birth: 'numeric', ddd: 'numeric', int: 'numeric', email: 'email' }[tipo] || 'text');
   const id = 'f_' + path.replace(/\./g, '_');
   const tag = tipo === 'textarea'
     ? `<textarea id="${id}" data-path="${path}" data-tipo="${tipo}" ${opcional ? 'data-opcional="1"' : ''}>${esc(v)}</textarea>`
@@ -200,22 +204,18 @@ const ETAPAS = [
 ];
 const etapasVisiveis = () => ETAPAS.filter((e) => !e.mostrar || e.mostrar());
 
+const CLASSIFICACAO = { vendedor: 'Vendedor (Neo VoIP)', revenda: 'Revenda' };
+
 function etapaOrigem() {
   const o = state.pedido.origem;
-  const lista = (o.tipo === 'revenda' ? catalogo.revendas : catalogo.vendedores).filter((x) => x.ativo);
+  const contato = [state.contato?.email, state.contato?.celular].filter(Boolean).join(' · ');
   return `<h2 class="titulo">Quem está preenchendo</h2>
-  <p class="sub">Escolha seu nome na lista. Seus dados são preenchidos sozinhos e podem ser corrigidos se estiverem desatualizados.</p>
-  ${opcoes({ path: 'origem.tipo', label: 'Você é Vendedor ou Revenda?', itens: [{ valor: 'vendedor', texto: 'Vendedor (Neo VoIP)' }, { valor: 'revenda', texto: 'Revenda' }] })}
-  ${o.tipo && !lista.length ? aviso('alerta', 'Nenhum nome cadastrado ainda. Peça ao administrador para cadastrar no painel do catálogo.') : ''}
-  ${o.tipo ? selecao({ path: 'origem.id', label: o.tipo === 'revenda' ? 'Revenda' : 'Vendedor', itens: lista.map((x) => ({ valor: x.id, texto: x.nome })), rerender: true }) : ''}
-  ${o.id ? `<div class="linha">
-      ${o.tipo === 'revenda' ? campo({ path: 'origem.cnpj', label: 'CNPJ da revenda', tipo: 'cnpj' }) : ''}
-      ${campo({ path: 'origem.nome', label: o.tipo === 'revenda' ? 'Nome da revenda' : 'Nome' })}
-    </div>
-    <div class="linha">
-      ${campo({ path: 'origem.email', label: 'E-mail', tipo: 'email', ajuda: 'O resumo do pedido é enviado para este e-mail.' })}
-      ${campo({ path: 'origem.celular', label: 'Celular', tipo: 'phone' })}
-    </div>` : ''}`;
+  <p class="sub">Informe seu CPF ou CNPJ. O sistema identifica você e se é vendedor ou revenda.</p>
+  <div class="linha">${campo({ path: 'origem.documento', label: 'Seu CPF ou CNPJ', tipo: 'cpfCnpj', extra: 'data-busca="ORIGEM"' })}</div>
+  ${state.identificando ? aviso('info', 'Identificando…') : ''}
+  ${o.tipo ? `<div id="identificado">${aviso('ok', `<b>${esc(o.nome)}</b><br>Classificação: <b>${CLASSIFICACAO[o.tipo]}</b>`)}
+    ${contato ? `<p class="ajuda">O resumo do pedido vai para o contato cadastrado (${esc(contato)}). Se estiver desatualizado, avise o administrativo.</p>` : ''}</div>`
+    : state.identificando ? '' : `<p>${botaoCopiar('identificar', 'Identificar')}</p>`}`;
 }
 
 function contatosHtml() {
@@ -502,7 +502,7 @@ function etapaResumo() {
       : aviso('ok', `Pedido <b>${esc(r.pedidoId)}</b> gravado no Bitrix24.`)}
     ${r.cards.length ? `<h3>Cards criados</h3>
     <ul class="cards-criados">${r.cards.map((c) => `<li>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.titulo)} (#${c.id})</a>` : `${esc(c.titulo)} (#${c.id})`}</li>`).join('')}</ul>` : ''}
-    <p class="ajuda">${r.email?.enviado ? `O resumo foi enviado para ${esc(state.pedido.origem.email)}.` : 'O resumo por e-mail não pôde ser enviado agora. O pedido está salvo no painel do administrativo.'}</p>
+    <p class="ajuda">${r.email?.enviado ? 'O resumo foi enviado para o seu e-mail cadastrado.' : 'O resumo por e-mail não pôde ser enviado agora. O pedido está salvo no painel do administrativo.'}</p>
     <p><button type="button" class="pri" data-acao="novo">Fazer outro pedido</button></p>`;
   }
   const pedido = pedidoParaEnvio();
@@ -556,6 +556,7 @@ function renderPainel() {
   if (!catalogo) return;
   const c = calcularPedido(catalogo, pedidoParaEnvio());
   const linhas = [];
+  const o = state.pedido.origem;
   if (c.vox) linhas.push(['Neo Vox / mês', brl(c.vox.mensal)]);
   if (c.phone) linhas.push(['Neo Phone / mês', brl(c.phone.mensal)]);
   if (c.portabilidade) linhas.push([`Portabilidade (${c.portabilidade.numeros})`, brl(c.portabilidade.total)]);
@@ -567,7 +568,7 @@ function renderPainel() {
   // Frete sempre visível quando há aparelho: o valor depois de cotado, ou "a calcular".
   if (c.aparelhos?.quantidade) linhas.push(['Frete dos aparelhos', c.frete?.valor != null ? brl(c.frete.valor) : 'a calcular']);
   if (c.msn?.implantacao) linhas.push(['Implantação MSN Talk', brl(c.msn.implantacao)]);
-  $('#painel').innerHTML = `<h2>Valores do pedido</h2>${linhas.length ? `<dl>${linhas.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}
+  $('#painel').innerHTML = `${o.tipo ? `<p class="quem"><span>${CLASSIFICACAO[o.tipo]}</span>${esc(o.nome)}</p>` : ''}<h2>Valores do pedido</h2>${linhas.length ? `<dl>${linhas.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}
     <dt class="total">Valor mensal</dt><dd class="total">${brl(c.mensal)}</dd>
     <dt>Adesão (única)</dt><dd>${brl(c.adesao)}</dd>
     <dt class="total">Total do contrato${c.meses ? ` (${c.meses} meses)` : ''}</dt><dd class="total">${brl(c.totalContrato)}</dd></dl>` : '<p class="vazio">Os valores aparecem aqui conforme você escolhe os produtos.</p>'}`;
@@ -618,6 +619,7 @@ function errosDaEtapa(etapa) {
 function avancar() {
   const vis = etapasVisiveis();
   const etapa = vis[state.etapa];
+  if (etapa.id === 'origem' && !state.pedido.origem.tipo && isValidCpfCnpj(state.pedido.origem.documento)) return void identificar(); // mostra a classificação antes de seguir
   if (etapa.id === 'resumo') return enviar();
   state.erros = errosDaEtapa(etapa);
   if (Object.keys(state.erros).length) {
@@ -755,6 +757,7 @@ function acao(nome) {
   if (cmd === 'rem-numero') p.portabilidades[Number(a)].numeros.splice(Number(b), 1);
   if (cmd === 'copiar-tecnico') copiarPessoa(`portabilidades.${a}.tecnico`, 'cliente.contatos.tecnico');
   if (cmd === 'copiar-endereco') set(p, 'conclusao.endereco', { ...get(p, a) });
+  if (cmd === 'identificar') return void identificar();
   if (cmd === 'calcular-frete') return void calcularFrete();
   if (cmd === 'novo') {
     state.pedido = novoPedido(); state.etapa = 0; state.erros = {}; state.resultado = null; state.envioId = uid();
@@ -763,14 +766,45 @@ function acao(nome) {
   render();
 }
 
-function aoEscolherOrigem() {
-  const o = state.pedido.origem;
-  const x = (o.tipo === 'revenda' ? catalogo.revendas : catalogo.vendedores).find((v) => v.id === o.id);
-  if (!x) return;
-  o.nome = x.nome;
-  o.email = x.email;
-  o.celular = mask.phone(x.celular);
-  o.cnpj = o.tipo === 'revenda' ? mask.cnpj(x.cnpj) : '';
+// Pergunta ao servidor quem é o dono do CPF/CNPJ. Retorna true se identificou.
+let identificacaoEmCurso = null;
+function identificar({ silencioso = false } = {}) {
+  const documento = state.pedido.origem.documento;
+  if (identificacaoEmCurso?.documento === documento) return identificacaoEmCurso.promessa;
+  const promessa = (async () => {
+    let erro = isValidCpfCnpj(documento) ? null : 'Informe um CPF ou CNPJ válido.';
+    let d = null;
+    if (!erro) {
+      state.identificando = true;
+      delete state.erros['origem.documento'];
+      if (!silencioso) render();
+      try {
+        const r = await fetch('/formulario/api/identificar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ documento }) });
+        d = await r.json().catch(() => ({}));
+        if (!r.ok) erro = d.erro || 'Não foi possível identificar agora. Tente de novo.';
+      } catch {
+        erro = 'Sem conexão para identificar. Tente de novo.';
+      }
+      state.identificando = false;
+    }
+    identificacaoEmCurso = null;
+    if (state.pedido.origem.documento !== documento) { if (!silencioso) render(); return false; } // mudou enquanto consultava
+    if (erro) {
+      state.erros['origem.documento'] = erro;
+    } else {
+      const cnpj = d.tipo === 'revenda' ? onlyDigits(documento) : '';
+      state.pedido.origem = { documento, tipo: d.tipo, nome: d.nome, cnpj };
+      state.contato = { email: d.email, celular: d.celular };
+      catalogo.precosEspeciais = d.precosEspeciais.map((e) => ({ ...e, revendaCnpj: cnpj }));
+      // Plano exclusivo de revenda não vale para vendedor.
+      const v = state.pedido.vox;
+      if (v.tipoId && !tiposVoxDisponiveis(catalogo, { origemTipo: d.tipo }).some((t) => t.id === v.tipoId)) v.tipoId = '';
+    }
+    if (!silencioso) render();
+    return !erro;
+  })();
+  if (state.identificando) identificacaoEmCurso = { documento, promessa };
+  return promessa;
 }
 
 function lerArquivos(input) {
@@ -842,6 +876,7 @@ function bind() {
     if (tipo === 'ddd') v = onlyDigits(v).slice(0, 2);
     if (v !== el.value) el.value = v;
     set(state.pedido, el.dataset.path, v);
+    if (el.dataset.path === 'origem.documento' && state.pedido.origem.tipo) { state.pedido.origem = origemVazia(v); $('#identificado')?.remove(); }
     if (/^aparelhos\.(locacao|comodato|venda|itens)\./.test(el.dataset.path) || el.dataset.path === 'conclusao.endereco.cep') limparFrete();
     renderPainel();
     salvarRascunho();
@@ -856,9 +891,7 @@ function bind() {
     if (el.dataset.valorTipo === 'bool') v = v === 'true';
     set(state.pedido, el.dataset.path, v);
     delete state.erros[el.dataset.path];
-    if (el.dataset.path === 'origem.tipo') { state.pedido.origem.id = ''; state.pedido.vox.tipoId = ''; }
     if (el.dataset.path === 'tipoPedido' || el.dataset.path === 'cliente.tipo') { delete avisos.cliente; state.clienteBitrix = null; delete state.erros.clienteBitrix; }
-    if (el.dataset.path === 'origem.id') aoEscolherOrigem();
     if (el.dataset.path === 'freteId') state.pedido.frete = (state.opcoesFrete || []).find((o) => o.servicoId === el.value) || null;
     if (el.dataset.path === 'aparelhos.quer' || el.dataset.path === 'fidelidade') limparFrete();
     if (el.dataset.path === 'fidelidade' || el.dataset.path === 'vox.tipoId') state.pedido.vox.planoPreId = el.dataset.path === 'vox.tipoId' ? '' : state.pedido.vox.planoPreId;
@@ -874,6 +907,7 @@ function bind() {
     const atual = state.erros[path];
     if (msg) state.erros[path] = msg; else delete state.erros[path];
     if (el.dataset.cep && !msg) return void buscarCEP(el.dataset.cep);
+    if (el.dataset.busca === 'ORIGEM' && !msg) { if (el.value && !state.pedido.origem.tipo) identificar(); return; }
     if (el.dataset.busca === 'PJ' && !msg) { buscarCNPJ(); buscarNoBitrix('PJ'); return; }
     if (el.dataset.busca === 'PF' && !msg) { buscarNoBitrix('PF'); return; }
     if (el.dataset.rerenderBlur) return render();
@@ -903,6 +937,7 @@ function bind() {
   $('#voltar').addEventListener('click', () => { state.etapa = Math.max(0, state.etapa - 1); state.erros = {}; render(); window.scrollTo({ top: 0 }); });
   $('#avancar').addEventListener('click', avancar);
   $('#form').addEventListener('submit', (ev) => ev.preventDefault());
+  etapaEl.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.dataset.busca === 'ORIGEM') { ev.preventDefault(); avancar(); } });
 }
 
 async function iniciar() {
@@ -912,9 +947,7 @@ async function iniciar() {
     return;
   }
   catalogo = await res.json();
-  if (carregarRascunho()) {
-    $('#etapa').insertAdjacentHTML('beforebegin', '');
-  }
+  if (carregarRascunho() && !(isValidCpfCnpj(state.pedido.origem.documento) && await identificar({ silencioso: true }))) state.etapa = 0;
   bind();
   render();
 }

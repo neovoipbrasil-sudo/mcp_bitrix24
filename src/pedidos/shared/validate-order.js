@@ -45,11 +45,8 @@ export function validarPedido(catalogo, pedido, { checarArquivosEnviados = true 
 
   // Seção 0/1 — quem preenche
   const o = p.origem || {};
-  if (!['vendedor', 'revenda'].includes(o.tipo)) erros.push({ campo: 'origem.tipo', mensagem: 'Informe se você é Vendedor ou Revenda.' });
-  const lista = o.tipo === 'revenda' ? catalogo.revendas : catalogo.vendedores;
-  if (o.tipo && !lista.some((x) => x.id === o.id && x.ativo)) erros.push({ campo: 'origem.id', mensagem: 'Escolha seu nome na lista.' });
-  if (o.tipo === 'revenda') regras.push(['origem.cnpj', 'cnpj', o.cnpj]);
-  regras.push(['origem.nome', 'text', o.nome], ['origem.email', 'email', o.email], ['origem.celular', 'phone', o.celular]);
+  // O servidor identifica a pessoa pelo CPF/CNPJ (identificacao.js); aqui só se confere se isso aconteceu.
+  if (!['vendedor', 'revenda'].includes(o.tipo) || !o.nome) erros.push({ campo: 'origem.documento', mensagem: 'Informe seu CPF ou CNPJ para se identificar.' });
 
   // Seção 2/3 — cliente
   const c = p.cliente || {};

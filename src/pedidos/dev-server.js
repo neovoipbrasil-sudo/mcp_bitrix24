@@ -26,12 +26,13 @@ userStore.changePassword('admin', 'admin', 'teste1234');
 userStore.create({ username: 'operador', password: 'temporaria1', role: 'operador' });
 userStore.changePassword('operador', 'temporaria1', 'teste1234');
 
-// Vendedor fictício para o formulário funcionar localmente (o catálogo padrão não traz pessoas).
+// Vendedor (CPF 529.982.247-25) e revenda (CNPJ 11.444.777/0001-61) fictícios para o formulário funcionar localmente (o catálogo padrão não traz pessoas).
 const catalogStore = createCatalogStore({ filePath: path.join(dir, 'pedidos-catalogo.json') });
 const base = catalogStore.get();
 catalogStore.save({
   ...base,
-  vendedores: [{ id: 'v1', nome: 'Vendedor Teste', email: 'vendedor@exemplo.com.br', celular: '5561900000001', bitrixUserId: 1, ativo: true }],
+  vendedores: [{ id: 'v1', nome: 'Vendedor Teste', email: 'vendedor@exemplo.com.br', celular: '5561900000001', documento: '52998224725', bitrixUserId: 1, ativo: true }],
+  revendas: [{ id: 'r1', nome: 'Revenda Teste', cnpj: '11444777000161', email: 'revenda@exemplo.com.br', celular: '5561900000002', responsavelNome: 'Gerente', bitrixUserId: 1, ativo: true }],
   // Um plano MSN Talk de exemplo ativo (no catálogo padrão eles vêm sem preço e desativados).
   msnTalk: { ...base.msnTalk, planos: base.msnTalk.planos.map((p, i) => (i === 0 ? { ...p, preco: 399, ativo: true } : p)) },
 }, { usuario: 'dev' });

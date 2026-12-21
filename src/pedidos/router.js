@@ -5,7 +5,8 @@ import { fileURLToPath } from 'url';
 import { validarPedido } from './shared/validate-order.js';
 import { montarResumo, resumoEmTexto, emailHtml } from './shared/summary.js';
 import { enviarPedidoAoBitrix, buscarCliente } from './bitrix-order.js';
-import { onlyDigits } from './shared/validators.js';
+import { onlyDigits, isValidCpfCnpj } from './shared/validators.js';
+import { identificar, identificacaoPublica, origemDoPedido } from './identificacao.js';
 import { STATUS, resumir } from './pedidos-store.js';
 import { createFrete, itensParaFrete } from './frete.js';
 
@@ -48,6 +49,7 @@ export function createPedidosRouter({ catalogStore, pedidosStore, bitrixClient, 
   const envios = new Map(); // envioId -> Promise do resultado (evita pedido duplicado em clique duplo / reenvio)
   const adminSessions = new Map();
   const tentativas = new Map(); // ip -> { count, since }
+  const falhasIdentificacao = new Map(); // ip -> { count, since } (impede descobrir cadastros por tentativa)
   const falhasLogin = new Map(); // `${ip}|${usuario}` -> { count, since }
 
   const secureFlag = (req) => (req.secure || req.get('x-forwarded-proto') === 'https' ? '; Secure' : '');
@@ -142,6 +144,26 @@ export function createPedidosRouter({ catalogStore, pedidosStore, bitrixClient, 
 
   api.get('/catalogo', (req, res) => res.json({ ...catalogStore.getPublic(), freteDisponivel: frete.enabled }));
 
+  // Quem está preenchendo? Pelo CPF/CNPJ, devolve classificação, nome e contato mascarado.
+  const JANELA_IDENTIFICACAO_MS = 15 * 60_000;
+  function identificarComLimite(req, documento) {
+    const f = falhasIdentificacao.get(req.ip);
+    const ativa = f && Date.now() - f.since < JANELA_IDENTIFICACAO_MS;
+    if (ativa && f.count >= 10) return { status: 429, erro: 'Muitas tentativas de identificação. Aguarde 15 minutos.' };
+    const achado = identificar(catalogStore.get(), documento);
+    if (achado) return { achado };
+    falhasIdentificacao.set(req.ip, ativa ? { ...f, count: f.count + 1 } : { count: 1, since: Date.now() });
+    return { status: 404, erro: 'CPF/CNPJ não encontrado. Confira o número ou peça ao administrativo para fazer seu cadastro.' };
+  }
+
+  // POST para o documento não ficar em endereço nem em log de acesso.
+  api.post('/identificar', express.json({ limit: '5kb' }), (req, res) => {
+    if (!isValidCpfCnpj(req.body?.documento)) return res.status(400).json({ erro: 'CPF ou CNPJ inválido.' });
+    const r = identificarComLimite(req, req.body.documento);
+    if (!r.achado) return res.status(r.status).json({ erro: r.erro });
+    res.set('Cache-Control', 'no-store').json(identificacaoPublica(catalogStore.get(), r.achado));
+  });
+
   // Cotação do frete dos aparelhos de locação para o CEP de instalação.
   api.post('/frete', express.json({ limit: '50kb' }), async (req, res) => {
     if (!frete.enabled) return res.status(503).json({ erro: 'Cotação de frete não configurada: o frete será calculado pelo administrativo.' });
@@ -186,6 +208,9 @@ export function createPedidosRouter({ catalogStore, pedidosStore, bitrixClient, 
     const pedido = req.body?.pedido;
     const envioId = String(req.body?.envioId || '');
     if (!pedido || !/^[\w-]{8,64}$/.test(envioId)) return res.status(400).json({ erro: 'Pedido inválido.' });
+    const quem = identificarComLimite(req, pedido.origem?.documento);
+    if (!quem.achado) return res.status(quem.status === 429 ? 429 : 422).json({ erro: quem.erro, erros: [{ campo: 'origem.documento', mensagem: quem.erro }] });
+    pedido.origem = origemDoPedido(quem.achado);
     // Frete: o servidor cota de novo e usa o SEU valor (o do navegador é só exibição).
     if (pedido.aparelhos?.quer && frete.enabled && pedido.frete?.servicoId) {
       const catalogo = catalogStore.get();

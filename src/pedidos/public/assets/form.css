@@ -125,3 +125,6 @@ table.tab td.num { text-align: right; font-variant-numeric: tabular-nums; }
 details { margin: 8px 0 14px; font-size: 14px; }
 details summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-bottom: 8px; }
 .arquivos { font-size: 13px; color: var(--ink-2); margin: 4px 0 0; padding-left: 18px; }
+
+.painel .quem { margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-weight: 700; color: var(--titulo); overflow-wrap: anywhere; }
+.painel .quem span { display: block; font-size: 12px; font-weight: 600; color: var(--ink-3); }
