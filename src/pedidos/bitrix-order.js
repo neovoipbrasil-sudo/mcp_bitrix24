@@ -150,7 +150,7 @@ function camposComuns({ pedido, calculo, origemInfo }) {
 
   const o = pedido.origem;
   if (o.tipo === 'revenda') {
-    f[F.revendaCnpj] = mask.cnpj(o.cnpj);
+    f[F.revendaCnpj] = mask.cpfCnpj(o.cnpj);
     f[F.revendaRazao] = origemInfo.nome;
     f[F.revendaRespNome] = o.nome;
     f[F.revendaRespCelular] = phoneCrm(o.celular);

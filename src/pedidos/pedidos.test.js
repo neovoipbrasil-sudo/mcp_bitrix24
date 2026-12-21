@@ -8,7 +8,8 @@ import { isValidCPF, isValidCNPJ, isValidPhone, mask, phoneDigits, phoneCrm, val
 import { calcularPedido, resolverPlanoVox, contarNumerosPortabilidade, tiposVoxDisponiveis, aparelhosDisponiveis } from './shared/pricing.js';
 import { createFrete, itensParaFrete } from './frete.js';
 import { validarPedido } from './shared/validate-order.js';
-import { createCatalogStore, migrar } from './catalog-store.js';
+import { montarResumo } from './shared/summary.js';
+import { createCatalogStore, migrar, validarCatalogo } from './catalog-store.js';
 import { createPedidosRouter } from './router.js';
 import { createPedidosStore } from './pedidos-store.js';
 import { createReportUserStore } from '../reports/report-users.js';
@@ -18,7 +19,7 @@ import { F } from './bitrix-fields.js';
 // Pessoas fictícias: o catálogo padrão não traz vendedores/revendas reais (repositório público).
 const catalogo = {
   ...JSON.parse(readFileSync(new URL('./catalogo-padrao.json', import.meta.url), 'utf-8')),
-  vendedores: [{ id: 'v1', nome: 'Vendedor Teste', email: 'vendedor@exemplo.com.br', celular: '5561900000001', bitrixUserId: 762, ativo: true }],
+  vendedores: [{ id: 'v1', nome: 'Vendedor Teste', email: 'vendedor@exemplo.com.br', celular: '5561900000001', documento: '529.982.247-25', bitrixUserId: 762, ativo: true }],
   revendas: [{ id: 'r1', nome: 'Revenda Teste', cnpj: '11222333000181', email: 'revenda@exemplo.com.br', celular: '5561900000002', responsavelNome: 'Gerente', bitrixUserId: 500, ativo: true }],
   precosEspeciais: [{ revendaCnpj: '11222333000181', planoId: 'pre-1', preco: 39.9 }],
 };
@@ -28,7 +29,7 @@ const pess = (n) => ({ nome: n, celular: '+55 (61) 9 9999-0000', email: 'teste@e
 
 function pedidoPJ(over = {}) {
   return {
-    origem: { tipo: 'vendedor', id: 'v1', nome: 'Vendedor Teste', email: 'vendedor@exemplo.com.br', celular: '5561900000001', cnpj: '' },
+    origem: { documento: '52998224725', tipo: 'vendedor', id: 'v1', nome: 'Vendedor Teste', email: 'vendedor@exemplo.com.br', celular: '5561900000001', cnpj: '' },
     cliente: {
       tipo: 'PJ',
       pj: { cnpj: '11.222.333/0001-81', razaoSocial: 'Empresa Teste LTDA', nomeFantasia: 'Teste', dataFundacao: '01/02/2010', indicadorIE: 'Não Contribuinte', inscricaoEstadual: '', inscricaoMunicipal: '', simples: 'Sim', retencaoISS: 'Não',
@@ -446,5 +447,48 @@ describe('rotas', () => {
     const ok = await request(a).get('/formulario/api/catalogo').set('cookie', 'fp_key=segredo');
     expect(ok.status).toBe(200);
     expect(ok.body.regras.chaveAcesso).toBeUndefined();
+  });
+
+  it('o catálogo público não traz vendedores, revendas nem CNPJ nos preços especiais', async () => {
+    const { a } = app();
+    const r = await request(a).get('/formulario/api/catalogo');
+    for (const k of ['vendedores', 'revendas', 'precosEspeciais', 'atualizadoPor']) expect(r.body).not.toHaveProperty(k);
+    for (const dado of ['Vendedor Teste', 'Revenda Teste', '11222333000181', 'exemplo.com.br']) expect(r.text).not.toContain(dado);
+  });
+
+  it('identifica pelo CPF/CNPJ, classifica e mascara o contato', async () => {
+    const { a } = app();
+    const id = (documento) => request(a).post('/formulario/api/identificar').send({ documento });
+    const v = await id('529.982.247-25');
+    expect(v.body).toEqual({ tipo: 'vendedor', nome: 'Vendedor Teste', email: 've***@exemplo.com.br', celular: '•••• 0001', precosEspeciais: [] });
+    const r = await id('11222333000181');
+    expect(r.body).toMatchObject({ tipo: 'revenda', nome: 'Revenda Teste', precosEspeciais: [{ planoId: 'pre-1', preco: 39.9 }] });
+    expect((await id('123')).status).toBe(400);
+    expect((await id('11444777000161')).status).toBe(404);
+  });
+
+  it('bloqueia depois de 10 tentativas sem cadastro', async () => {
+    const { a } = app();
+    const id = (documento) => request(a).post('/formulario/api/identificar').send({ documento });
+    for (let i = 0; i < 10; i++) expect((await id('11444777000161')).status).toBe(404);
+    expect((await id('52998224725')).status).toBe(429);
+  });
+
+  it('no envio, a origem é a do cadastro e não a que o navegador mandou', async () => {
+    const { a, pedidosStore } = app();
+    const falso = { tipo: 'revenda', id: 'r1', nome: 'Outra Pessoa', email: 'invasor@exemplo.com', celular: '1' };
+    const sem = await request(a).post('/formulario/api/pedidos').send({ envioId: 'origem-0001', pedido: pedidoPJ({ origem: falso }) });
+    expect(sem.status).toBe(422);
+    expect(sem.body.erros[0].campo).toBe('origem.documento');
+    const ok = await request(a).post('/formulario/api/pedidos').send({ envioId: 'origem-0002', pedido: pedidoPJ({ origem: { ...falso, documento: '52998224725' } }) });
+    expect(ok.status).toBe(200);
+    expect(pedidosStore.obter(ok.body.pedidoId).pedido.origem).toEqual({ tipo: 'vendedor', id: 'v1', nome: 'Vendedor Teste', email: 'vendedor@exemplo.com.br', celular: '5561900000001', cnpj: '' });
+  });
+
+  it('o resumo mostra a classificação; dois cadastros ativos com o mesmo documento são recusados', () => {
+    const [quem] = montarResumo(pedidoPJ(), calcularPedido(catalogo, pedidoPJ()));
+    expect(quem.linhas[0]).toEqual(['Classificação', 'Vendedor (Neo VoIP)']);
+    expect(validarCatalogo(catalogo)).toBeNull();
+    expect(validarCatalogo({ ...catalogo, vendedores: [{ ...catalogo.vendedores[0], documento: '11.222.333/0001-81' }] })).toMatch(/mesmo CPF\/CNPJ/);
   });
 });

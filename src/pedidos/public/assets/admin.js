@@ -1,4 +1,5 @@
 import { brl } from '/formulario/shared/pricing.js';
+import { isValidCpfCnpj } from '/formulario/shared/validators.js';
 import { criarTelaPedidos, criarTelaUsuarios, criarTelaSenha } from '/formulario/assets/painel.js';
 
 const $ = (s) => document.querySelector(s);
@@ -59,12 +60,12 @@ const TABELAS = {
     ajuda: 'Substitui o preço cheio do plano quando o pedido vem desta revenda.',
     colunas: [{ k: 'revendaCnpj', t: 'Revenda', tipo: 'select', opcoes: () => cat.revendas.map((r) => ({ valor: r.cnpj, texto: r.nome })) },
       { k: 'planoId', t: 'Plano', tipo: 'select', opcoes: () => cat.planosVox.map((p) => ({ valor: p.id, texto: p.nome })) }, { k: 'preco', t: 'Preço (R$)', tipo: 'number' }, { k: 'observacao', t: 'Observação', tipo: 'text' }], removivel: true },
-  vendedores: { titulo: 'Vendedores (Neo VoIP)', lista: 'vendedores', novo: () => ({ id: `v${Date.now()}`, nome: '', email: '', celular: '', bitrixUserId: '', ativo: true }),
-    ajuda: 'O ID do Bitrix é o usuário que fica como responsável do card (pipeline Vendas Diretas).',
-    colunas: [{ k: 'nome', t: 'Nome', tipo: 'text' }, { k: 'email', t: 'E-mail', tipo: 'text' }, { k: 'celular', t: 'Celular (55DDD9XXXXXXXX)', tipo: 'text' }, { k: 'bitrixUserId', t: 'ID no Bitrix', tipo: 'number' }, { k: 'ativo', t: 'Ativo', tipo: 'bool' }] },
+  vendedores: { titulo: 'Vendedores (Neo VoIP)', lista: 'vendedores', novo: () => ({ id: `v${Date.now()}`, nome: '', documento: '', email: '', celular: '', bitrixUserId: '', ativo: true }),
+    ajuda: 'O vendedor se identifica no formulário pelo CPF ou CNPJ. O ID do Bitrix é o usuário que fica como responsável do card.',
+    colunas: [{ k: 'nome', t: 'Nome', tipo: 'text' }, { k: 'documento', t: 'CPF ou CNPJ', tipo: 'text' }, { k: 'email', t: 'E-mail', tipo: 'text' }, { k: 'celular', t: 'Celular (55DDD9XXXXXXXX)', tipo: 'text' }, { k: 'bitrixUserId', t: 'ID no Bitrix', tipo: 'number' }, { k: 'ativo', t: 'Ativo', tipo: 'bool' }] },
   revendas: { titulo: 'Revendas', lista: 'revendas', novo: () => ({ id: `r${Date.now()}`, nome: '', cnpj: '', email: '', celular: '', responsavelNome: '', bitrixUserId: '', ativo: true }),
-    ajuda: 'O ID do Bitrix é o responsável do card no pipeline Revendas.',
-    colunas: [{ k: 'nome', t: 'Nome da revenda', tipo: 'text' }, { k: 'cnpj', t: 'CNPJ (só números)', tipo: 'text' }, { k: 'email', t: 'E-mail', tipo: 'text' }, { k: 'celular', t: 'Celular', tipo: 'text' },
+    ajuda: 'A revenda se identifica no formulário pelo CPF ou CNPJ. O ID do Bitrix é o usuário que fica como responsável do card.',
+    colunas: [{ k: 'nome', t: 'Nome da revenda', tipo: 'text' }, { k: 'cnpj', t: 'CPF ou CNPJ', tipo: 'text' }, { k: 'email', t: 'E-mail', tipo: 'text' }, { k: 'celular', t: 'Celular', tipo: 'text' },
       { k: 'responsavelNome', t: 'Responsável no Bitrix', tipo: 'text' }, { k: 'bitrixUserId', t: 'ID no Bitrix', tipo: 'number' }, { k: 'ativo', t: 'Ativo', tipo: 'bool' }] },
 };
 
@@ -91,15 +92,22 @@ function celula(c, row, i) {
   return `<input ${attr} type="${c.tipo === 'number' ? 'number' : 'text'}" step="any" value="${esc(v ?? '')}">`;
 }
 
+// Sem documento válido a pessoa não consegue se identificar no formulário.
+function avisoDocumentos(id) {
+  if (id !== 'vendedores' && id !== 'revendas') return '';
+  const sem = cat[id].filter((x) => x.ativo && !isValidCpfCnpj(x.documento || x.cnpj)).map((x) => x.nome || '(sem nome)');
+  return sem.length ? `<div class="aviso alerta">Sem CPF/CNPJ válido, não conseguem usar o formulário: <b>${sem.map(esc).join(', ')}</b>.</div>` : '';
+}
+
 function tabela(id) {
   const d = TABELAS[id];
   const linhas = get(cat, d.lista);
-  return `<h2 class="titulo">${esc(d.titulo)}</h2>${d.ajuda ? `<p class="sub">${esc(d.ajuda)}</p>` : ''}
+  return `<h2 class="titulo">${esc(d.titulo)}</h2>${d.ajuda ? `<p class="sub">${esc(d.ajuda)}</p>` : ''}${avisoDocumentos(id)}
   <div class="rolavel"><table class="ed" data-lista="${d.lista}"><thead><tr>${d.colunas.map((c) => `<th>${esc(c.t)}</th>`).join('')}${d.removivel ? '<th></th>' : ''}</tr></thead>
   <tbody>${linhas.map((r, i) => `<tr class="${r.ativo === false ? 'inativo' : ''}">${d.colunas.map((c) => `<td>${celula(c, r, i)}</td>`).join('')}${d.removivel ? `<td><button class="mini perigo" data-rem="${i}">Remover</button></td>` : ''}</tr>`).join('')}</tbody></table></div>
   <p><button class="mini" data-novo="${id}">+ Adicionar</button> ${d.removivel ? '' : '<span class="ajuda">Itens não são apagados: desmarque "Ativo" para tirar do formulário.</span>'}</p>
   ${id === 'vendedores' || id === 'revendas' ? `<h3>Importar planilha (CSV)</h3>
-  <p class="ajuda">${id === 'vendedores' ? 'Colunas: NOME;E-MAIL;CELULAR;ID' : 'Colunas: NOME;CNPJ;ID DO RESPONSÁVEL;NOME DO RESPONSÁVEL;E-MAIL;CELULAR'} (separadas por ponto e vírgula, com cabeçalho). Quem já existe (mesmo e-mail ou CNPJ) é atualizado; os novos são adicionados. Depois clique em "Salvar alterações".</p>
+  <p class="ajuda">${id === 'vendedores' ? 'Colunas: NOME;CPF/CNPJ;E-MAIL;CELULAR;ID' : 'Colunas: NOME;CNPJ;ID DO RESPONSÁVEL;NOME DO RESPONSÁVEL;E-MAIL;CELULAR'} (separadas por ponto e vírgula, com cabeçalho). Quem já existe (mesmo e-mail ou CNPJ) é atualizado; os novos são adicionados. Depois clique em "Salvar alterações".</p>
   <input type="file" accept=".csv,text/csv" data-importar="${id}">` : ''}`;
 }
 
@@ -118,6 +126,8 @@ function importarCsv(id, texto) {
       ? { nome: v('NOME'), email: v('E-MAIL'), celular: v('CELULAR').replace(/\D/g, ''), bitrixUserId: Number(v('ID')) || '' }
       : { nome: v('NOME'), cnpj: v('CNPJ').replace(/\D/g, ''), email: v('E-MAIL'), celular: v('CELULAR').replace(/\D/g, ''),
           responsavelNome: v('NOME DO RESPONSAVEL'), bitrixUserId: Number(v('ID DO RESPONSAVEL')) || '' };
+    const documento = v('CPF/CNPJ').replace(/\D/g, '');
+    if (documento) item[id === 'vendedores' ? 'documento' : 'cnpj'] = documento;
     const chave = id === 'vendedores' ? 'email' : 'cnpj';
     const existente = lista.find((x) => item[chave] && String(x[chave]).toLowerCase() === String(item[chave]).toLowerCase());
     if (existente) { Object.assign(existente, item, { ativo: true }); atualizados++; } else {

@@ -11,7 +11,11 @@ export function montarResumo(pedido, calculo) {
   const o = pedido.origem || {};
   const c = pedido.cliente || {};
 
-  add('Quem enviou', [[o.tipo === 'revenda' ? 'Revenda' : 'Vendedor', o.nome], o.tipo === 'revenda' && ['CNPJ da revenda', mask.cnpj(o.cnpj)], ['E-mail', o.email], ['Celular', mask.phone(o.celular)]]);
+  add('Quem enviou', [
+    ['Classificação', o.tipo === 'revenda' ? 'Revenda' : 'Vendedor (Neo VoIP)'], ['Nome', o.nome],
+    o.tipo === 'revenda' && ['CPF/CNPJ da revenda', mask.cpfCnpj(o.cnpj)],
+    o.email && ['E-mail', o.email], o.celular && ['Celular', mask.phone(o.celular)],
+  ]);
 
   if (pedido.tipoPedido === 'aditivo') {
     const r = c.responsavelAditivo || {};

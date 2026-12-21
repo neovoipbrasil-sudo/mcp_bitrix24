@@ -30,6 +30,7 @@ function applyPattern(digits, pattern) {
 export const mask = {
   cpf: (v) => applyPattern(onlyDigits(v).slice(0, 11), '000.000.000-00'),
   cnpj: (v) => applyPattern(onlyDigits(v).slice(0, 14), '00.000.000/0000-00'),
+  cpfCnpj: (v) => (onlyDigits(v).length > 11 ? mask.cnpj(v) : mask.cpf(v)),
   cep: (v) => applyPattern(onlyDigits(v).slice(0, 8), '00000-000'),
   date: (v) => applyPattern(onlyDigits(v).slice(0, 8), '00/00/0000'),
   // Telefone único: +DDI (DDD) X XXXX-XXXX. DDI padrão 55.
@@ -86,6 +87,8 @@ export function isValidCNPJ(v) {
   };
   return calc(12) === Number(d[12]) && calc(13) === Number(d[13]);
 }
+
+export const isValidCpfCnpj = (v) => (onlyDigits(v).length > 11 ? isValidCNPJ(v) : isValidCPF(v));
 
 // Celular/telefone brasileiro com DDI 55, DDD válido e 9 dígitos (todos os campos usam esse formato).
 export function isValidPhone(v) {
@@ -151,6 +154,7 @@ export const MESSAGES = {
   required: 'Campo obrigatório.',
   cpf: 'CPF inválido.',
   cnpj: 'CNPJ inválido.',
+  cpfCnpj: 'CPF ou CNPJ inválido.',
   phone: 'Telefone inválido. Use +55 (DDD) 9 XXXX-XXXX.',
   phonePort: 'Número inválido. Use +55 (DDD) e 8 ou 9 dígitos.',
   email: 'E-mail inválido.',
@@ -168,6 +172,7 @@ export function validateValue(type, value, { required = true } = {}) {
   switch (type) {
     case 'cpf': return isValidCPF(value) ? null : MESSAGES.cpf;
     case 'cnpj': return isValidCNPJ(value) ? null : MESSAGES.cnpj;
+    case 'cpfCnpj': return isValidCpfCnpj(value) ? null : MESSAGES.cpfCnpj;
     case 'phone': return isValidPhone(value) ? null : MESSAGES.phone;
     case 'phonePort': return isValidPhonePort(value) ? null : MESSAGES.phonePort;
     case 'email': {
