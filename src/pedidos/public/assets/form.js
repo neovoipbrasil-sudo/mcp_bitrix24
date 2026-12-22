@@ -3,7 +3,6 @@ import { calcularPedido, tiposVoxDisponiveis, resolverPlanoVox, brl, contarNumer
 import { validarPedido, ARQ_MAX_BYTES } from '/formulario/shared/validate-order.js';
 import { montarResumo } from '/formulario/shared/summary.js';
 
-const RASCUNHO = 'formulario-pedidos-rascunho-v1';
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
@@ -60,31 +59,10 @@ function set(obj, p, v) {
   o[ks[ks.length - 1]] = v;
 }
 
-// ------------------------------------------------------------------ rascunho (sem anexos)
-function salvarRascunho() {
-  try {
-    const copia = JSON.parse(JSON.stringify(state.pedido));
-    copia.arquivos = { documentos: [] };
-    copia.origem = origemVazia(copia.origem.documento);
-    copia.portabilidades.forEach((b) => { b.fatura = []; });
-    localStorage.setItem(RASCUNHO, JSON.stringify({ pedido: copia, etapa: state.etapa }));
-  } catch { /* armazenamento indisponível */ }
-}
-function carregarRascunho() {
-  try {
-    const r = JSON.parse(localStorage.getItem(RASCUNHO) || 'null');
-    if (r?.pedido) {
-      state.pedido = { ...novoPedido(), ...r.pedido };
-      const p = state.pedido;
-      p.origem = origemVazia(p.origem?.documento); // identifica de novo ao abrir
-      if (!r.pedido.sel) p.sel = { vox: ['vox', 'ambos'].includes(p.produtos), phone: ['phone', 'ambos'].includes(p.produtos), msn: !!p.temMsn };
-      state.etapa = Number(r.etapa) || 0;
-      return true;
-    }
-  } catch { /* ignora */ }
-  return false;
-}
-function limparRascunho() { try { localStorage.removeItem(RASCUNHO); } catch { /* ignora */ } }
+// ------------------------------------------------------------------ nada fica salvo no navegador
+// Versões antigas guardavam um rascunho com dados do cliente: apaga o que tiver sobrado.
+function apagarRascunhoAntigo() { try { localStorage.removeItem('formulario-pedidos-rascunho-v1'); } catch { /* armazenamento indisponível */ } }
+const temPreenchimento = () => !state.resultado && JSON.stringify(state.pedido) !== JSON.stringify(novoPedido());
 
 // ------------------------------------------------------------------ componentes
 const TIPO_MASCARA = { cpf: mask.cpf, cnpj: mask.cnpj, cpfCnpj: mask.cpfCnpj, phone: mask.phone, phonePort: mask.phonePort, cep: mask.cep, date: mask.date, birth: mask.date };
@@ -587,7 +565,6 @@ function render({ foco } = {}) {
   $('#avancar').textContent = ultimo ? (state.enviando ? 'Enviando…' : 'Confirmar e enviar') : 'Próximo';
   $('#avancar').disabled = state.enviando;
   if (foco) $(`[data-path="${foco}"]`)?.focus();
-  salvarRascunho();
 }
 
 // ------------------------------------------------------------------ validação por etapa
@@ -658,7 +635,6 @@ async function enviar() {
       state.erroEnvio = esc(data.erro || 'Falha ao enviar. Tente de novo.');
     } else {
       state.resultado = data;
-      limparRascunho();
     }
   } catch {
     state.erroEnvio = 'Sem conexão com o servidor. Seus dados continuam aqui; tente enviar de novo.';
@@ -768,7 +744,7 @@ function acao(nome) {
 
 // Pergunta ao servidor quem é o dono do CPF/CNPJ. Retorna true se identificou.
 let identificacaoEmCurso = null;
-function identificar({ silencioso = false } = {}) {
+function identificar() {
   const documento = state.pedido.origem.documento;
   if (identificacaoEmCurso?.documento === documento) return identificacaoEmCurso.promessa;
   const promessa = (async () => {
@@ -777,7 +753,7 @@ function identificar({ silencioso = false } = {}) {
     if (!erro) {
       state.identificando = true;
       delete state.erros['origem.documento'];
-      if (!silencioso) render();
+      render();
       try {
         const r = await fetch('/formulario/api/identificar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ documento }) });
         d = await r.json().catch(() => ({}));
@@ -788,7 +764,7 @@ function identificar({ silencioso = false } = {}) {
       state.identificando = false;
     }
     identificacaoEmCurso = null;
-    if (state.pedido.origem.documento !== documento) { if (!silencioso) render(); return false; } // mudou enquanto consultava
+    if (state.pedido.origem.documento !== documento) { render(); return false; } // mudou enquanto consultava
     if (erro) {
       state.erros['origem.documento'] = erro;
     } else {
@@ -800,7 +776,7 @@ function identificar({ silencioso = false } = {}) {
       const v = state.pedido.vox;
       if (v.tipoId && !tiposVoxDisponiveis(catalogo, { origemTipo: d.tipo }).some((t) => t.id === v.tipoId)) v.tipoId = '';
     }
-    if (!silencioso) render();
+    render();
     return !erro;
   })();
   if (state.identificando) identificacaoEmCurso = { documento, promessa };
@@ -879,7 +855,6 @@ function bind() {
     if (el.dataset.path === 'origem.documento' && state.pedido.origem.tipo) { state.pedido.origem = origemVazia(v); $('#identificado')?.remove(); }
     if (/^aparelhos\.(locacao|comodato|venda|itens)\./.test(el.dataset.path) || el.dataset.path === 'conclusao.endereco.cep') limparFrete();
     renderPainel();
-    salvarRascunho();
   });
 
   etapaEl.addEventListener('change', (ev) => {
@@ -896,7 +871,7 @@ function bind() {
     if (el.dataset.path === 'aparelhos.quer' || el.dataset.path === 'fidelidade') limparFrete();
     if (el.dataset.path === 'fidelidade' || el.dataset.path === 'vox.tipoId') state.pedido.vox.planoPreId = el.dataset.path === 'vox.tipoId' ? '' : state.pedido.vox.planoPreId;
     if (el.dataset.rerender || el.type === 'checkbox' || el.tagName === 'SELECT') render();
-    else { renderPainel(); salvarRascunho(); }
+    else renderPainel();
   });
 
   etapaEl.addEventListener('focusout', (ev) => {
@@ -941,15 +916,18 @@ function bind() {
 }
 
 async function iniciar() {
+  apagarRascunhoAntigo();
   const res = await fetch('/formulario/api/catalogo');
   if (!res.ok) {
     $('#etapa').innerHTML = aviso('erro', 'Não foi possível carregar o formulário. Abra pelo link que você recebeu ou atualize a página.');
     return;
   }
   catalogo = await res.json();
-  if (carregarRascunho() && !(isValidCpfCnpj(state.pedido.origem.documento) && await identificar({ silencioso: true }))) state.etapa = 0;
   bind();
   render();
 }
+
+// Como nada é salvo, avisa antes de fechar ou atualizar a página com o pedido pela metade.
+window.addEventListener('beforeunload', (ev) => { if (temPreenchimento()) { ev.preventDefault(); ev.returnValue = ''; } });
 
 iniciar();
